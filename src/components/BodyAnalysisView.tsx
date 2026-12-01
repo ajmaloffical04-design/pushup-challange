@@ -1,7 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Minus, Plus, SlidersHorizontal } from 'lucide-react';
 import {
+  ActivityLevel,
   getPastDateKeys,
+  GoalMode,
   ProteinLog,
   PUSH_UP_VARIATIONS,
   PushUpType,
@@ -18,6 +20,14 @@ interface BodyAnalysisViewProps {
     dailyRepGoal: number;
     dailyProteinGoal: number;
     bodyWeightKg: number;
+  }) => Promise<void>;
+  onUpdateAthleteProfile?: (updates: {
+    displayName: string;
+    heightCm: number;
+    bodyWeightKg: number;
+    age: number;
+    activityLevel: ActivityLevel;
+    goalMode: GoalMode;
   }) => Promise<void>;
   onTrainMuscle: (type: PushUpType) => void;
 }
@@ -113,22 +123,26 @@ export const BodyAnalysisView: React.FC<BodyAnalysisViewProps> = ({
   workoutSets,
   proteinLogs,
   onUpdateTargets,
+  onUpdateAthleteProfile,
   onTrainMuscle,
 }) => {
-  const [heightCm, setHeightCm] = useState<number>(() => {
-    try {
-      const saved = Number(localStorage.getItem(HEIGHT_STORAGE_KEY));
-      if (saved >= 140 && saved <= 220) return saved;
-    } catch {
-      // default
+  const [heightCm, setHeightCm] = useState<number>(() => profile.heightCm || 181);
+
+  useEffect(() => {
+    if (profile.heightCm) {
+      setHeightCm(profile.heightCm);
+      setHeightInput(String(profile.heightCm));
     }
-    return 176;
-  });
+  }, [profile.heightCm]);
+
+  useEffect(() => {
+    setWeightInput(String(profile.bodyWeightKg));
+  }, [profile.bodyWeightKg]);
 
   const [zoom, setZoom] = useState<number>(1);
   const [activeHotspotId, setActiveHotspotId] = useState<MuscleHotspotId>('chest');
   const [editingMetrics, setEditingMetrics] = useState(false);
-  const [heightInput, setHeightInput] = useState(String(heightCm));
+  const [heightInput, setHeightInput] = useState(String(profile.heightCm || 181));
   const [weightInput, setWeightInput] = useState(String(profile.bodyWeightKg));
 
   const last7Keys = useMemo(() => new Set(getPastDateKeys(7)), []);
@@ -197,7 +211,7 @@ export const BodyAnalysisView: React.FC<BodyAnalysisViewProps> = ({
 
   const handleSaveMetrics = async (e: React.FormEvent) => {
     e.preventDefault();
-    const clampedH = Math.max(140, Math.min(220, Math.round(Number(heightInput) || heightCm)));
+    const clampedH = Math.max(100, Math.min(240, Math.round(Number(heightInput) || heightCm)));
     const clampedW = Math.max(30, Math.min(250, Math.round(Number(weightInput) || profile.bodyWeightKg)));
     setHeightCm(clampedH);
     try {
@@ -205,11 +219,22 @@ export const BodyAnalysisView: React.FC<BodyAnalysisViewProps> = ({
     } catch {
       // ignore
     }
-    await onUpdateTargets({
-      dailyRepGoal: profile.dailyRepGoal,
-      dailyProteinGoal: profile.dailyProteinGoal,
-      bodyWeightKg: clampedW,
-    });
+    if (onUpdateAthleteProfile) {
+      await onUpdateAthleteProfile({
+        displayName: profile.displayName || athleteName || 'Ajmal',
+        heightCm: clampedH,
+        bodyWeightKg: clampedW,
+        age: profile.age || 24,
+        activityLevel: profile.activityLevel || 'active',
+        goalMode: profile.goalMode || 'maintain',
+      });
+    } else {
+      await onUpdateTargets({
+        dailyRepGoal: profile.dailyRepGoal,
+        dailyProteinGoal: profile.dailyProteinGoal,
+        bodyWeightKg: clampedW,
+      });
+    }
     setEditingMetrics(false);
   };
 

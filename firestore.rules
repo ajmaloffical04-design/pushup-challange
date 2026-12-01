@@ -35,6 +35,10 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidSlotId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 32 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
     function isValidDateKey(dateKey) {
       return dateKey is string && dateKey.size() == 10 && dateKey.matches('^\\d{4}-\\d{2}-\\d{2}$');
     }
@@ -43,11 +47,19 @@ service cloud.firestore {
       return pushUpType is string && pushUpType.size() <= 16 && pushUpType in ['shoulder', 'bicep', 'tricep', 'wings'];
     }
 
+    function isValidActivityLevel(val) {
+      return val is string && val.size() <= 16 && val in ['moderate', 'active', 'athlete'];
+    }
+
+    function isValidGoalMode(val) {
+      return val is string && val.size() <= 16 && val in ['cut', 'maintain', 'lean_bulk'];
+    }
+
     function hasParentProfile(userId) {
       return exists(/databases/$(database)/documents/users/$(userId));
     }
 
-    function isValidReminderTime(val) {
+    function isValidTime24(val) {
       return val is string && val.size() == 5 && val.matches('^([01]\\d|2[0-3]):[0-5]\\d$');
     }
 
@@ -65,9 +77,18 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'userId',
+          'displayName',
+          'heightCm',
+          'bodyWeightKg',
+          'age',
+          'activityLevel',
+          'goalMode',
           'dailyRepGoal',
           'dailyProteinGoal',
-          'bodyWeightKg',
+          'dailyCalorieGoal',
+          'dailyWaterGoalMl',
+          'waterRemindersEnabled',
+          'waterWakeTime',
           'reminderEnabled',
           'reminderTime',
           'reminderPushUpType',
@@ -76,11 +97,20 @@ service cloud.firestore {
         ])
         && isValidId(data.userId)
         && data.userId == request.auth.uid
+        && (!('displayName' in data) || (data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60))
+        && (!('heightCm' in data) || (data.heightCm is number && data.heightCm >= 100 && data.heightCm <= 240))
+        && data.bodyWeightKg is number && data.bodyWeightKg >= 30 && data.bodyWeightKg <= 250
+        && (!('age' in data) || (data.age is number && data.age >= 13 && data.age <= 100))
+        && (!('activityLevel' in data) || isValidActivityLevel(data.activityLevel))
+        && (!('goalMode' in data) || isValidGoalMode(data.goalMode))
         && data.dailyRepGoal is number && data.dailyRepGoal >= 10 && data.dailyRepGoal <= 2000
         && data.dailyProteinGoal is number && data.dailyProteinGoal >= 20 && data.dailyProteinGoal <= 400
-        && data.bodyWeightKg is number && data.bodyWeightKg >= 30 && data.bodyWeightKg <= 250
+        && (!('dailyCalorieGoal' in data) || (data.dailyCalorieGoal is number && data.dailyCalorieGoal >= 1000 && data.dailyCalorieGoal <= 6000))
+        && (!('dailyWaterGoalMl' in data) || (data.dailyWaterGoalMl is number && data.dailyWaterGoalMl >= 1000 && data.dailyWaterGoalMl <= 8000))
+        && (!('waterRemindersEnabled' in data) || data.waterRemindersEnabled is bool)
+        && (!('waterWakeTime' in data) || isValidTime24(data.waterWakeTime))
         && (!('reminderEnabled' in data) || data.reminderEnabled is bool)
-        && (!('reminderTime' in data) || isValidReminderTime(data.reminderTime))
+        && (!('reminderTime' in data) || isValidTime24(data.reminderTime))
         && (!('reminderPushUpType' in data) || isValidPushUpType(data.reminderPushUpType))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -154,6 +184,35 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidWaterLog(data) {
+      return data.keys().hasAll([
+          'userId',
+          'dateKey',
+          'slotId',
+          'slotLabel',
+          'scheduledTime',
+          'amountMl',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'dateKey',
+          'slotId',
+          'slotLabel',
+          'scheduledTime',
+          'amountMl',
+          'createdAt'
+        ])
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && isValidDateKey(data.dateKey)
+        && isValidSlotId(data.slotId)
+        && data.slotLabel is string && data.slotLabel.size() >= 1 && data.slotLabel.size() <= 60
+        && isValidTime24(data.scheduledTime)
+        && data.amountMl is number && data.amountMl >= 50 && data.amountMl <= 2000
+        && data.createdAt is timestamp;
+    }
+
     // =========================================================================
     // Collection: /users/{userId}
     // =========================================================================
@@ -177,7 +236,7 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          // Action: Update fitness targets and body metrics
+          // Action: Update fitness targets and body weight
           incoming().diff(existing()).affectedKeys().hasOnly([
             'dailyRepGoal',
             'dailyProteinGoal',
@@ -189,6 +248,26 @@ service cloud.firestore {
             'reminderEnabled',
             'reminderTime',
             'reminderPushUpType',
+            'updatedAt'
+          ]) ||
+          // Action: Update athlete profile (name, height, weight, age, activity, goal, auto-calculated nutrition & water targets)
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName',
+            'heightCm',
+            'bodyWeightKg',
+            'age',
+            'activityLevel',
+            'goalMode',
+            'dailyProteinGoal',
+            'dailyCalorieGoal',
+            'dailyWaterGoalMl',
+            'updatedAt'
+          ]) ||
+          // Action: Update hydration notification settings
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'waterRemindersEnabled',
+            'waterWakeTime',
+            'dailyWaterGoalMl',
             'updatedAt'
           ])
         );
@@ -279,6 +358,51 @@ service cloud.firestore {
               'proteinGrams',
               'calories'
             ])
+          )
+          && hasParentProfile(userId);
+
+        allow delete: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(logId)
+          && isOwner(userId)
+          && existing().userId == request.auth.uid
+          && hasParentProfile(userId);
+      }
+
+      // =======================================================================
+      // Subcollection: /users/{userId}/waterLogs/{logId}
+      // =======================================================================
+      match /waterLogs/{logId} {
+        allow get: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(logId)
+          && isOwner(userId)
+          && existing().userId == request.auth.uid
+          && hasParentProfile(userId);
+
+        allow list: if isSignedIn()
+          && isOwner(userId)
+          && existing().userId == request.auth.uid;
+
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(logId)
+          && isOwner(userId)
+          && isValidWaterLog(incoming())
+          && incoming().userId == userId
+          && incoming().createdAt == request.time
+          && hasParentProfile(userId);
+
+        allow update: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(logId)
+          && isOwner(userId)
+          && isValidWaterLog(incoming())
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && (
+            // Action: Adjust logged water amount
+            incoming().diff(existing()).affectedKeys().hasOnly(['amountMl'])
           )
           && hasParentProfile(userId);
 

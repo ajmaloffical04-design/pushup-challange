@@ -15,14 +15,18 @@ import {
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType, signInWithGoogle, signOutUser } from '../firebase';
 import {
+  ActivityLevel,
   BLUEPRINT_LIMITS,
+  calculatePersonalizedTargets,
   calculatePushUpCalories,
   generateSafeDocId,
   getLocalDateKey,
   getPastDateKeys,
+  GoalMode,
   ProteinLog,
   PushUpType,
   UserProfile,
+  WaterLog,
   WorkoutSet,
 } from '../types';
 
@@ -32,10 +36,107 @@ interface LocalStore {
   profile: Omit<UserProfile, 'userId'>;
   workoutSets: WorkoutSet[];
   proteinLogs: ProteinLog[];
+  waterLogs: WaterLog[];
+}
+
+function buildDefaultProfile(): Omit<UserProfile, 'userId'> {
+  const heightCm = 181;
+  const bodyWeightKg = 74;
+  const age = 24;
+  const activityLevel: ActivityLevel = 'active';
+  const goalMode: GoalMode = 'maintain';
+  const computed = calculatePersonalizedTargets({
+    heightCm,
+    bodyWeightKg,
+    age,
+    activityLevel,
+    goalMode,
+  });
+  return {
+    displayName: 'Ajmal',
+    heightCm,
+    bodyWeightKg,
+    age,
+    activityLevel,
+    goalMode,
+    dailyRepGoal: 100,
+    dailyProteinGoal: computed.dailyProteinGoal,
+    dailyCalorieGoal: computed.dailyCalorieGoal,
+    dailyWaterGoalMl: computed.dailyWaterGoalMl,
+    waterRemindersEnabled: true,
+    waterWakeTime: '07:00',
+    reminderEnabled: false,
+    reminderTime: '18:00',
+    reminderPushUpType: 'shoulder',
+  };
+}
+
+function normalizeProfileData(raw: Record<string, unknown>, fallback: Omit<UserProfile, 'userId'>): Omit<UserProfile, 'userId'> {
+  const heightCm =
+    typeof raw.heightCm === 'number' && raw.heightCm >= BLUEPRINT_LIMITS.minHeightCm && raw.heightCm <= BLUEPRINT_LIMITS.maxHeightCm
+      ? Math.round(raw.heightCm)
+      : fallback.heightCm;
+  const bodyWeightKg =
+    typeof raw.bodyWeightKg === 'number' && raw.bodyWeightKg >= BLUEPRINT_LIMITS.minBodyWeightKg && raw.bodyWeightKg <= BLUEPRINT_LIMITS.maxBodyWeightKg
+      ? Math.round(raw.bodyWeightKg)
+      : fallback.bodyWeightKg;
+  const age =
+    typeof raw.age === 'number' && raw.age >= BLUEPRINT_LIMITS.minAge && raw.age <= BLUEPRINT_LIMITS.maxAge
+      ? Math.round(raw.age)
+      : fallback.age;
+  const activityLevel: ActivityLevel = (['moderate', 'active', 'athlete'] as ActivityLevel[]).includes(
+    String(raw.activityLevel) as ActivityLevel
+  )
+    ? (raw.activityLevel as ActivityLevel)
+    : fallback.activityLevel;
+  const goalMode: GoalMode = (['cut', 'maintain', 'lean_bulk'] as GoalMode[]).includes(
+    String(raw.goalMode) as GoalMode
+  )
+    ? (raw.goalMode as GoalMode)
+    : fallback.goalMode;
+
+  const computed = calculatePersonalizedTargets({
+    heightCm,
+    bodyWeightKg,
+    age,
+    activityLevel,
+    goalMode,
+  });
+
+  const displayNameRaw = typeof raw.displayName === 'string' ? raw.displayName.trim() : '';
+  const displayName = displayNameRaw
+    ? displayNameRaw.slice(0, BLUEPRINT_LIMITS.displayNameMaxLength)
+    : fallback.displayName;
+
+  return {
+    displayName,
+    heightCm,
+    bodyWeightKg,
+    age,
+    activityLevel,
+    goalMode,
+    dailyRepGoal: Number(raw.dailyRepGoal) || fallback.dailyRepGoal,
+    dailyProteinGoal: Number(raw.dailyProteinGoal) || computed.dailyProteinGoal,
+    dailyCalorieGoal: Number(raw.dailyCalorieGoal) || computed.dailyCalorieGoal,
+    dailyWaterGoalMl: Number(raw.dailyWaterGoalMl) || computed.dailyWaterGoalMl,
+    waterRemindersEnabled:
+      typeof raw.waterRemindersEnabled === 'boolean' ? raw.waterRemindersEnabled : fallback.waterRemindersEnabled,
+    waterWakeTime: BLUEPRINT_LIMITS.reminderTimePattern.test(String(raw.waterWakeTime || ''))
+      ? String(raw.waterWakeTime)
+      : fallback.waterWakeTime,
+    reminderEnabled: Boolean(raw.reminderEnabled),
+    reminderTime: BLUEPRINT_LIMITS.reminderTimePattern.test(String(raw.reminderTime || ''))
+      ? String(raw.reminderTime)
+      : fallback.reminderTime,
+    reminderPushUpType: (['shoulder', 'bicep', 'tricep', 'wings'].includes(String(raw.reminderPushUpType))
+      ? raw.reminderPushUpType
+      : fallback.reminderPushUpType) as PushUpType,
+  };
 }
 
 function createInitialGuestData(): LocalStore {
   const days = getPastDateKeys(7);
+  const defaultProfile = buildDefaultProfile();
   const sampleSets: WorkoutSet[] = [
     {
       id: 'sample_set_1',
@@ -45,7 +146,7 @@ function createInitialGuestData(): LocalStore {
       pushUpType: 'shoulder',
       reps: 18,
       durationMs: 24500,
-      caloriesBurned: calculatePushUpCalories(18, 'shoulder', 24500, 72),
+      caloriesBurned: calculatePushUpCalories(18, 'shoulder', 24500, 74),
       notes: 'Pike push-ups warm-up',
       createdAtMs: Date.now() - 6 * 86400000,
     },
@@ -57,7 +158,7 @@ function createInitialGuestData(): LocalStore {
       pushUpType: 'tricep',
       reps: 22,
       durationMs: 28200,
-      caloriesBurned: calculatePushUpCalories(22, 'tricep', 28200, 72),
+      caloriesBurned: calculatePushUpCalories(22, 'tricep', 28200, 74),
       notes: 'Diamond close-grip focus',
       createdAtMs: Date.now() - 5 * 86400000,
     },
@@ -69,7 +170,7 @@ function createInitialGuestData(): LocalStore {
       pushUpType: 'wings',
       reps: 26,
       durationMs: 31400,
-      caloriesBurned: calculatePushUpCalories(26, 'wings', 31400, 72),
+      caloriesBurned: calculatePushUpCalories(26, 'wings', 31400, 74),
       notes: 'Wide-grip lat stretch',
       createdAtMs: Date.now() - 4 * 86400000,
     },
@@ -81,7 +182,7 @@ function createInitialGuestData(): LocalStore {
       pushUpType: 'bicep',
       reps: 24,
       durationMs: 29000,
-      caloriesBurned: calculatePushUpCalories(24, 'bicep', 29000, 72),
+      caloriesBurned: calculatePushUpCalories(24, 'bicep', 29000, 74),
       notes: 'Reverse-grip slow tempo',
       createdAtMs: Date.now() - 3 * 86400000,
     },
@@ -93,7 +194,7 @@ function createInitialGuestData(): LocalStore {
       pushUpType: 'shoulder',
       reps: 30,
       durationMs: 36000,
-      caloriesBurned: calculatePushUpCalories(30, 'shoulder', 36000, 72),
+      caloriesBurned: calculatePushUpCalories(30, 'shoulder', 36000, 74),
       notes: 'Strong shoulder lockout',
       createdAtMs: Date.now() - 2 * 86400000,
     },
@@ -105,7 +206,7 @@ function createInitialGuestData(): LocalStore {
       pushUpType: 'wings',
       reps: 35,
       durationMs: 41200,
-      caloriesBurned: calculatePushUpCalories(35, 'wings', 41200, 72),
+      caloriesBurned: calculatePushUpCalories(35, 'wings', 41200, 74),
       notes: 'Deep chest touch',
       createdAtMs: Date.now() - 1 * 86400000,
     },
@@ -159,41 +260,34 @@ function createInitialGuestData(): LocalStore {
   ];
 
   return {
-    profile: {
-      dailyRepGoal: 100,
-      dailyProteinGoal: 120,
-      bodyWeightKg: 72,
-      reminderEnabled: false,
-      reminderTime: '18:00',
-      reminderPushUpType: 'shoulder',
-    },
+    profile: defaultProfile,
     workoutSets: sampleSets,
     proteinLogs: sampleProtein,
+    waterLogs: [],
   };
 }
 
 function loadLocalStore(): LocalStore {
+  const defaultProfile = buildDefaultProfile();
   try {
     const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw) as LocalStore;
+      const parsed = JSON.parse(raw) as Partial<LocalStore>;
       if (parsed && parsed.profile && Array.isArray(parsed.workoutSets) && Array.isArray(parsed.proteinLogs)) {
-        return {
-          ...parsed,
-          profile: {
-            dailyRepGoal: Number(parsed.profile.dailyRepGoal) || 100,
-            dailyProteinGoal: Number(parsed.profile.dailyProteinGoal) || 120,
-            bodyWeightKg: Number(parsed.profile.bodyWeightKg) || 72,
-            reminderEnabled: Boolean(parsed.profile.reminderEnabled),
-            reminderTime: BLUEPRINT_LIMITS.reminderTimePattern.test(String(parsed.profile.reminderTime || ''))
-              ? String(parsed.profile.reminderTime)
-              : '18:00',
-            reminderPushUpType: (['shoulder', 'bicep', 'tricep', 'wings'].includes(
-              String(parsed.profile.reminderPushUpType)
-            )
-              ? parsed.profile.reminderPushUpType
-              : 'shoulder') as PushUpType,
+        const rawProfile = parsed.profile as Record<string, unknown>;
+        // Migrate old default 72kg guest seed to Ajmal's 74kg/181cm if displayName wasn't set yet
+        const normalized = normalizeProfileData(
+          {
+            ...rawProfile,
+            bodyWeightKg: !rawProfile.displayName && rawProfile.bodyWeightKg === 72 ? 74 : rawProfile.bodyWeightKg,
           },
+          defaultProfile
+        );
+        return {
+          profile: normalized,
+          workoutSets: parsed.workoutSets,
+          proteinLogs: parsed.proteinLogs,
+          waterLogs: Array.isArray(parsed.waterLogs) ? parsed.waterLogs : [],
         };
       }
     }
@@ -233,6 +327,7 @@ export function usePushrData() {
   const [cloudProfile, setCloudProfile] = useState<UserProfile | null>(null);
   const [cloudSets, setCloudSets] = useState<WorkoutSet[]>([]);
   const [cloudProtein, setCloudProtein] = useState<ProteinLog[]>([]);
+  const [cloudWater, setCloudWater] = useState<WaterLog[]>([]);
   const [syncing, setSyncing] = useState(false);
 
   useEffect(() => {
@@ -244,6 +339,7 @@ export function usePushrData() {
         setCloudProfile(null);
         setCloudSets([]);
         setCloudProtein([]);
+        setCloudWater([]);
       }
     });
     return () => unsub();
@@ -262,9 +358,18 @@ export function usePushrData() {
         if (!snap.exists()) {
           await setDoc(profileRef, {
             userId: uid,
+            displayName: localStore.profile.displayName || 'Ajmal',
+            heightCm: localStore.profile.heightCm || 181,
+            bodyWeightKg: localStore.profile.bodyWeightKg || 74,
+            age: localStore.profile.age || 24,
+            activityLevel: localStore.profile.activityLevel || 'active',
+            goalMode: localStore.profile.goalMode || 'maintain',
             dailyRepGoal: localStore.profile.dailyRepGoal,
             dailyProteinGoal: localStore.profile.dailyProteinGoal,
-            bodyWeightKg: localStore.profile.bodyWeightKg,
+            dailyCalorieGoal: localStore.profile.dailyCalorieGoal,
+            dailyWaterGoalMl: localStore.profile.dailyWaterGoalMl,
+            waterRemindersEnabled: localStore.profile.waterRemindersEnabled,
+            waterWakeTime: localStore.profile.waterWakeTime,
             reminderEnabled: localStore.profile.reminderEnabled,
             reminderTime: localStore.profile.reminderTime,
             reminderPushUpType: localStore.profile.reminderPushUpType,
@@ -292,27 +397,18 @@ export function usePushrData() {
   useEffect(() => {
     if (!authReady || !user || !profileReady) return;
     const uid = user.uid;
+    const defaultProfile = buildDefaultProfile();
 
     const profilePath = `users/${uid}`;
     const unsubProfile = onSnapshot(
       doc(db, 'users', uid),
       (snap) => {
         if (snap.exists()) {
-          const data = snap.data();
+          const data = snap.data() as Record<string, unknown>;
+          const normalized = normalizeProfileData(data, defaultProfile);
           setCloudProfile({
             userId: uid,
-            dailyRepGoal: Number(data.dailyRepGoal) || 100,
-            dailyProteinGoal: Number(data.dailyProteinGoal) || 120,
-            bodyWeightKg: Number(data.bodyWeightKg) || 72,
-            reminderEnabled: Boolean(data.reminderEnabled),
-            reminderTime: BLUEPRINT_LIMITS.reminderTimePattern.test(String(data.reminderTime || ''))
-              ? String(data.reminderTime)
-              : '18:00',
-            reminderPushUpType: (['shoulder', 'bicep', 'tricep', 'wings'].includes(
-              String(data.reminderPushUpType)
-            )
-              ? data.reminderPushUpType
-              : 'shoulder') as PushUpType,
+            ...normalized,
           });
         }
       },
@@ -376,22 +472,51 @@ export function usePushrData() {
       }
     );
 
+    const waterPath = `users/${uid}/waterLogs`;
+    const waterQuery = query(collection(db, 'users', uid, 'waterLogs'), where('userId', '==', uid));
+    const unsubWater = onSnapshot(
+      waterQuery,
+      (snapshot) => {
+        const rows: WaterLog[] = snapshot.docs.map((d) => {
+          const data = d.data();
+          return {
+            id: d.id,
+            userId: String(data.userId),
+            dateKey: String(data.dateKey),
+            slotId: String(data.slotId || 'quick_add'),
+            slotLabel: String(data.slotLabel || 'Water Intake'),
+            scheduledTime: String(data.scheduledTime || '07:00'),
+            amountMl: Number(data.amountMl) || 250,
+            createdAtMs: toTimestampMs(data.createdAt),
+          };
+        });
+        rows.sort((a, b) => b.createdAtMs - a.createdAtMs);
+        setCloudWater(rows);
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, waterPath);
+      }
+    );
+
     return () => {
       unsubProfile();
       unsubSets();
       unsubProtein();
+      unsubWater();
     };
   }, [authReady, user, profileReady]);
 
-  const activeProfile: UserProfile = user && cloudProfile
-    ? cloudProfile
-    : {
-        userId: user?.uid || 'guest',
-        ...localStore.profile,
-      };
+  const activeProfile: UserProfile =
+    user && cloudProfile
+      ? cloudProfile
+      : {
+          userId: user?.uid || 'guest',
+          ...localStore.profile,
+        };
 
   const workoutSets = user ? cloudSets : localStore.workoutSets;
   const proteinLogs = user ? cloudProtein : localStore.proteinLogs;
+  const waterLogs = user ? cloudWater : localStore.waterLogs;
 
   const handleSignIn = useCallback(async () => {
     setAuthError(null);
@@ -449,6 +574,160 @@ export function usePushrData() {
               dailyRepGoal,
               dailyProteinGoal,
               bodyWeightKg,
+            },
+          };
+          saveLocalStore(next);
+          return next;
+        });
+      }
+    },
+    [user]
+  );
+
+  const updateAthleteProfile = useCallback(
+    async (updates: {
+      displayName: string;
+      heightCm: number;
+      bodyWeightKg: number;
+      age: number;
+      activityLevel: ActivityLevel;
+      goalMode: GoalMode;
+      dailyProteinGoal?: number;
+      dailyCalorieGoal?: number;
+      dailyWaterGoalMl?: number;
+    }) => {
+      const displayName =
+        updates.displayName.trim().slice(0, BLUEPRINT_LIMITS.displayNameMaxLength) || 'Ajmal';
+      const heightCm = Math.max(
+        BLUEPRINT_LIMITS.minHeightCm,
+        Math.min(BLUEPRINT_LIMITS.maxHeightCm, Math.round(updates.heightCm))
+      );
+      const bodyWeightKg = Math.max(
+        BLUEPRINT_LIMITS.minBodyWeightKg,
+        Math.min(BLUEPRINT_LIMITS.maxBodyWeightKg, Math.round(updates.bodyWeightKg))
+      );
+      const age = Math.max(
+        BLUEPRINT_LIMITS.minAge,
+        Math.min(BLUEPRINT_LIMITS.maxAge, Math.round(updates.age))
+      );
+      const activityLevel: ActivityLevel = (['moderate', 'active', 'athlete'] as ActivityLevel[]).includes(
+        updates.activityLevel
+      )
+        ? updates.activityLevel
+        : 'active';
+      const goalMode: GoalMode = (['cut', 'maintain', 'lean_bulk'] as GoalMode[]).includes(updates.goalMode)
+        ? updates.goalMode
+        : 'maintain';
+
+      const computed = calculatePersonalizedTargets({
+        heightCm,
+        bodyWeightKg,
+        age,
+        activityLevel,
+        goalMode,
+      });
+
+      const dailyProteinGoal = Math.max(
+        BLUEPRINT_LIMITS.minDailyProteinGoal,
+        Math.min(
+          BLUEPRINT_LIMITS.maxDailyProteinGoal,
+          Math.round(updates.dailyProteinGoal ?? computed.dailyProteinGoal)
+        )
+      );
+      const dailyCalorieGoal = Math.max(
+        BLUEPRINT_LIMITS.minDailyCalorieGoal,
+        Math.min(
+          BLUEPRINT_LIMITS.maxDailyCalorieGoal,
+          Math.round(updates.dailyCalorieGoal ?? computed.dailyCalorieGoal)
+        )
+      );
+      const dailyWaterGoalMl = Math.max(
+        BLUEPRINT_LIMITS.minDailyWaterGoalMl,
+        Math.min(
+          BLUEPRINT_LIMITS.maxDailyWaterGoalMl,
+          Math.round(updates.dailyWaterGoalMl ?? computed.dailyWaterGoalMl)
+        )
+      );
+
+      if (user) {
+        const path = `users/${user.uid}`;
+        try {
+          await updateDoc(doc(db, 'users', user.uid), {
+            displayName,
+            heightCm,
+            bodyWeightKg,
+            age,
+            activityLevel,
+            goalMode,
+            dailyProteinGoal,
+            dailyCalorieGoal,
+            dailyWaterGoalMl,
+            updatedAt: serverTimestamp(),
+          });
+        } catch (error) {
+          handleFirestoreError(error, OperationType.UPDATE, path);
+        }
+      } else {
+        setLocalStore((prev) => {
+          const next: LocalStore = {
+            ...prev,
+            profile: {
+              ...prev.profile,
+              displayName,
+              heightCm,
+              bodyWeightKg,
+              age,
+              activityLevel,
+              goalMode,
+              dailyProteinGoal,
+              dailyCalorieGoal,
+              dailyWaterGoalMl,
+            },
+          };
+          saveLocalStore(next);
+          return next;
+        });
+      }
+    },
+    [user]
+  );
+
+  const updateWaterSettings = useCallback(
+    async (updates: {
+      waterRemindersEnabled: boolean;
+      waterWakeTime: string;
+      dailyWaterGoalMl: number;
+    }) => {
+      const waterRemindersEnabled = Boolean(updates.waterRemindersEnabled);
+      const waterWakeTime = BLUEPRINT_LIMITS.reminderTimePattern.test(updates.waterWakeTime)
+        ? updates.waterWakeTime
+        : '07:00';
+      const dailyWaterGoalMl = Math.max(
+        BLUEPRINT_LIMITS.minDailyWaterGoalMl,
+        Math.min(BLUEPRINT_LIMITS.maxDailyWaterGoalMl, Math.round(updates.dailyWaterGoalMl))
+      );
+
+      if (user) {
+        const path = `users/${user.uid}`;
+        try {
+          await updateDoc(doc(db, 'users', user.uid), {
+            waterRemindersEnabled,
+            waterWakeTime,
+            dailyWaterGoalMl,
+            updatedAt: serverTimestamp(),
+          });
+        } catch (error) {
+          handleFirestoreError(error, OperationType.UPDATE, path);
+        }
+      } else {
+        setLocalStore((prev) => {
+          const next: LocalStore = {
+            ...prev,
+            profile: {
+              ...prev.profile,
+              waterRemindersEnabled,
+              waterWakeTime,
+              dailyWaterGoalMl,
             },
           };
           saveLocalStore(next);
@@ -710,6 +989,104 @@ export function usePushrData() {
     [user]
   );
 
+  const addWaterLog = useCallback(
+    async (input: {
+      slotId: string;
+      slotLabel: string;
+      scheduledTime: string;
+      amountMl: number;
+      dateKey?: string;
+    }): Promise<WaterLog> => {
+      const dateKey =
+        input.dateKey && BLUEPRINT_LIMITS.dateKeyPattern.test(input.dateKey)
+          ? input.dateKey
+          : getLocalDateKey();
+      const rawSlot = input.slotId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, BLUEPRINT_LIMITS.slotIdMaxLength);
+      const slotId = rawSlot || 'quick_add';
+      const slotLabel =
+        input.slotLabel.trim().slice(0, BLUEPRINT_LIMITS.slotLabelMaxLength) || 'Water Intake';
+      const scheduledTime = BLUEPRINT_LIMITS.reminderTimePattern.test(input.scheduledTime)
+        ? input.scheduledTime
+        : '07:00';
+      const amountMl = Math.max(
+        BLUEPRINT_LIMITS.minWaterAmountMl,
+        Math.min(BLUEPRINT_LIMITS.maxWaterAmountMl, Math.round(input.amountMl))
+      );
+      const logId = generateSafeDocId('water');
+
+      if (user) {
+        const path = `users/${user.uid}/waterLogs/${logId}`;
+        try {
+          await setDoc(doc(db, 'users', user.uid, 'waterLogs', logId), {
+            userId: user.uid,
+            dateKey,
+            slotId,
+            slotLabel,
+            scheduledTime,
+            amountMl,
+            createdAt: serverTimestamp(),
+          });
+        } catch (error) {
+          handleFirestoreError(error, OperationType.CREATE, path);
+        }
+        return {
+          id: logId,
+          userId: user.uid,
+          dateKey,
+          slotId,
+          slotLabel,
+          scheduledTime,
+          amountMl,
+          createdAtMs: Date.now(),
+        };
+      }
+
+      const newLog: WaterLog = {
+        id: logId,
+        userId: 'guest',
+        dateKey,
+        slotId,
+        slotLabel,
+        scheduledTime,
+        amountMl,
+        createdAtMs: Date.now(),
+      };
+      setLocalStore((prev) => {
+        const next: LocalStore = {
+          ...prev,
+          waterLogs: [newLog, ...prev.waterLogs],
+        };
+        saveLocalStore(next);
+        return next;
+      });
+      return newLog;
+    },
+    [user]
+  );
+
+  const deleteWaterLog = useCallback(
+    async (logId: string) => {
+      if (user) {
+        const path = `users/${user.uid}/waterLogs/${logId}`;
+        try {
+          await deleteDoc(doc(db, 'users', user.uid, 'waterLogs', logId));
+        } catch (error) {
+          handleFirestoreError(error, OperationType.DELETE, path);
+        }
+      } else {
+        setLocalStore((prev) => {
+          const next: LocalStore = {
+            ...prev,
+            waterLogs: prev.waterLogs.filter((w) => w.id !== logId),
+          };
+          saveLocalStore(next);
+          return next;
+        });
+      }
+    },
+    [user]
+  );
+
   return {
     user,
     authReady,
@@ -718,13 +1095,18 @@ export function usePushrData() {
     profile: activeProfile,
     workoutSets,
     proteinLogs,
+    waterLogs,
     signIn: handleSignIn,
     signOut: handleSignOut,
     updateProfileTargets,
+    updateAthleteProfile,
+    updateWaterSettings,
     updateReminderSettings,
     addWorkoutSet,
     deleteWorkoutSet,
     addProteinLog,
     deleteProteinLog,
+    addWaterLog,
+    deleteWaterLog,
   };
 }

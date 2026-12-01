@@ -2,13 +2,26 @@ export type PushUpType = 'shoulder' | 'bicep' | 'tricep' | 'wings';
 
 export type WorkoutMode = 'pushup' | 'dumbbell';
 
-export type NavTab = 'workout' | 'animations' | 'body' | 'plan' | 'log' | 'dashboard';
+export type NavTab = 'workout' | 'animations' | 'hydration' | 'body' | 'plan' | 'log' | 'dashboard';
+
+export type ActivityLevel = 'moderate' | 'active' | 'athlete';
+
+export type GoalMode = 'cut' | 'maintain' | 'lean_bulk';
 
 export interface UserProfile {
   userId: string;
+  displayName: string;
+  heightCm: number;
+  bodyWeightKg: number;
+  age: number;
+  activityLevel: ActivityLevel;
+  goalMode: GoalMode;
   dailyRepGoal: number;
   dailyProteinGoal: number;
-  bodyWeightKg: number;
+  dailyCalorieGoal: number;
+  dailyWaterGoalMl: number;
+  waterRemindersEnabled: boolean;
+  waterWakeTime: string; // 24h HH:MM
   reminderEnabled: boolean;
   reminderTime: string; // 24h HH:MM
   reminderPushUpType: PushUpType;
@@ -39,6 +52,26 @@ export interface ProteinLog {
   calories: number;
   relatedSetId: string;
   createdAtMs: number;
+}
+
+export interface WaterLog {
+  id: string;
+  userId: string;
+  dateKey: string; // YYYY-MM-DD
+  slotId: string;
+  slotLabel: string;
+  scheduledTime: string; // 24h HH:MM
+  amountMl: number;
+  createdAtMs: number;
+}
+
+export interface WaterScheduleSlot {
+  slotId: string;
+  label: string;
+  tip: string;
+  offsetMinutes: number;
+  scheduledTime: string; // 24h HH:MM
+  amountMl: number;
 }
 
 export interface PushUpVariationMeta {
@@ -396,19 +429,205 @@ export function getNextReminderCountdown(time24: string, now: Date = new Date())
 
 export const getTimeUntilReminder = getNextReminderCountdown;
 
+export function addMinutesToTime24(baseTime24: string, offsetMinutes: number): string {
+  const [hStr, mStr] = baseTime24.split(':');
+  const h = Number(hStr);
+  const m = Number(mStr);
+  const baseMins = (Number.isNaN(h) ? 7 : h) * 60 + (Number.isNaN(m) ? 0 : m);
+  const totalMins = ((baseMins + offsetMinutes) % 1440 + 1440) % 1440;
+  const outH = Math.floor(totalMins / 60);
+  const outM = totalMins % 60;
+  return `${String(outH).padStart(2, '0')}:${String(outM).padStart(2, '0')}`;
+}
+
+export interface PersonalizedTargets {
+  bmi: number;
+  bmiCategory: string;
+  bmrKcal: number;
+  tdeeKcal: number;
+  dailyCalorieGoal: number;
+  dailyProteinGoal: number;
+  proteinPerKg: number;
+  dailyWaterGoalMl: number;
+  dailyCarbsGoalG: number;
+  dailyFatsGoalG: number;
+}
+
+/**
+ * Computes personalized daily calories (Mifflin-St Jeor + activity TDEE),
+ * protein target (1.8–2.0 g/kg for push-up & dumbbell resistance training),
+ * and hydration goal (35 ml/kg + workout sweat replenishment).
+ */
+export function calculatePersonalizedTargets(input: {
+  heightCm: number;
+  bodyWeightKg: number;
+  age?: number;
+  activityLevel?: ActivityLevel;
+  goalMode?: GoalMode;
+}): PersonalizedTargets {
+  const heightCm = Math.max(100, Math.min(240, input.heightCm || 181));
+  const weightKg = Math.max(30, Math.min(250, input.bodyWeightKg || 74));
+  const age = Math.max(13, Math.min(100, input.age || 24));
+  const activityLevel = input.activityLevel || 'active';
+  const goalMode = input.goalMode || 'maintain';
+
+  const heightM = heightCm / 100;
+  const bmi = Math.round((weightKg / (heightM * heightM)) * 10) / 10;
+  const bmiCategory =
+    bmi < 18.5 ? 'Lean / Underweight' : bmi < 25 ? 'Healthy Athletic' : bmi < 30 ? 'Overweight' : 'High BMI';
+
+  // Mifflin-St Jeor BMR
+  const bmrKcal = Math.round(10 * weightKg + 6.25 * heightCm - 5 * age + 5);
+  const activityMultiplier = activityLevel === 'moderate' ? 1.45 : activityLevel === 'athlete' ? 1.72 : 1.58;
+  const tdeeKcal = Math.round((bmrKcal * activityMultiplier) / 10) * 10;
+
+  const calorieDelta = goalMode === 'cut' ? -350 : goalMode === 'lean_bulk' ? 250 : 0;
+  const dailyCalorieGoal = Math.max(1200, Math.min(6000, Math.round((tdeeKcal + calorieDelta) / 10) * 10));
+
+  const proteinPerKg = goalMode === 'cut' ? 2.0 : goalMode === 'lean_bulk' ? 1.9 : 1.8;
+  const dailyProteinGoal = Math.max(40, Math.min(400, Math.round(weightKg * proteinPerKg)));
+
+  // Hydration: 35 ml/kg baseline + workout sweat replenishment
+  const workoutWaterBonus = activityLevel === 'moderate' ? 300 : activityLevel === 'athlete' ? 650 : 450;
+  const rawWaterMl = weightKg * 35 + workoutWaterBonus;
+  const dailyWaterGoalMl = Math.max(1500, Math.min(8000, Math.round(rawWaterMl / 100) * 100));
+
+  const dailyFatsGoalG = Math.round((dailyCalorieGoal * 0.25) / 9);
+  const remainingCarbsKcal = Math.max(0, dailyCalorieGoal - dailyProteinGoal * 4 - dailyFatsGoalG * 9);
+  const dailyCarbsGoalG = Math.round(remainingCarbsKcal / 4);
+
+  return {
+    bmi,
+    bmiCategory,
+    bmrKcal,
+    tdeeKcal,
+    dailyCalorieGoal,
+    dailyProteinGoal,
+    proteinPerKg,
+    dailyWaterGoalMl,
+    dailyCarbsGoalG,
+    dailyFatsGoalG,
+  };
+}
+
+const WATER_SLOT_TEMPLATES: Array<{
+  slotId: string;
+  label: string;
+  tip: string;
+  offsetMinutes: number;
+  ratio: number;
+}> = [
+  {
+    slotId: 'morning_wake',
+    label: 'Morning Wake-Up',
+    tip: 'Drink immediately after waking up to kickstart metabolism and rehydrate after sleep.',
+    offsetMinutes: 0,
+    ratio: 0.15,
+  },
+  {
+    slotId: 'mid_morning',
+    label: 'Mid-Morning Sip',
+    tip: 'Steadies morning energy and focus 2 hours after waking.',
+    offsetMinutes: 120,
+    ratio: 0.12,
+  },
+  {
+    slotId: 'pre_lunch',
+    label: 'Pre-Lunch Glass',
+    tip: 'Drink 20–30 minutes before lunch to support smooth digestion.',
+    offsetMinutes: 270,
+    ratio: 0.13,
+  },
+  {
+    slotId: 'afternoon_boost',
+    label: 'Afternoon Refill',
+    tip: 'Prevents the midday fatigue dip and keeps muscle cells hydrated.',
+    offsetMinutes: 420,
+    ratio: 0.13,
+  },
+  {
+    slotId: 'pre_workout',
+    label: 'Pre-Workout Hydration',
+    tip: 'Drink 30–45 minutes before your push-up & dumbbell workout.',
+    offsetMinutes: 570,
+    ratio: 0.13,
+  },
+  {
+    slotId: 'post_workout',
+    label: 'Post-Workout Rehydrate',
+    tip: 'Replenish fluids lost during push-ups and dumbbell sets alongside your protein meal.',
+    offsetMinutes: 660,
+    ratio: 0.17,
+  },
+  {
+    slotId: 'evening_dinner',
+    label: 'Evening / Dinner',
+    tip: 'Light hydration around dinner without overloading before sleep.',
+    offsetMinutes: 750,
+    ratio: 0.1,
+  },
+  {
+    slotId: 'night_winddown',
+    label: 'Night Wind-Down',
+    tip: 'Final small glass 60–90 minutes before bed for overnight muscle recovery.',
+    offsetMinutes: 840,
+    ratio: 0.07,
+  },
+];
+
+/**
+ * Splits dailyWaterGoalMl into 8 timed hydration checkpoints anchored to wakeTime (e.g. 07:00).
+ * Ensures the sum of all slots equals dailyWaterGoalMl cleanly.
+ */
+export function buildDailyWaterSchedule(
+  dailyWaterGoalMl: number,
+  wakeTime = '07:00'
+): WaterScheduleSlot[] {
+  const safeGoal = Math.max(1000, Math.min(8000, Math.round(dailyWaterGoalMl / 50) * 50));
+  const rawAmounts = WATER_SLOT_TEMPLATES.map((tpl) =>
+    Math.max(100, Math.round((safeGoal * tpl.ratio) / 50) * 50)
+  );
+  const currentSum = rawAmounts.reduce((sum, ml) => sum + ml, 0);
+  const diff = safeGoal - currentSum;
+  // Adjust post-workout slot (index 5) so the schedule adds up cleanly to the daily goal
+  rawAmounts[5] = Math.max(150, rawAmounts[5] + diff);
+
+  return WATER_SLOT_TEMPLATES.map((tpl, idx) => ({
+    slotId: tpl.slotId,
+    label: tpl.label,
+    tip: tpl.tip,
+    offsetMinutes: tpl.offsetMinutes,
+    scheduledTime: addMinutesToTime24(wakeTime, tpl.offsetMinutes),
+    amountMl: rawAmounts[idx],
+  }));
+}
+
 // Validation helpers synchronized verbatim with firebase-blueprint.json
 export const BLUEPRINT_LIMITS = {
   idMaxLength: 128,
+  slotIdMaxLength: 32,
+  slotLabelMaxLength: 60,
+  displayNameMaxLength: 60,
   idPattern: /^[a-zA-Z0-9_-]+$/,
   dateKeyPattern: /^\d{4}-\d{2}-\d{2}$/,
   reminderTimePattern: /^([01]\d|2[0-3]):[0-5]\d$/,
   notesMaxLength: 200,
   foodNameMaxLength: 80,
   servingMaxLength: 60,
+  minHeightCm: 100,
+  maxHeightCm: 240,
+  minAge: 13,
+  maxAge: 100,
   minDailyRepGoal: 10,
   maxDailyRepGoal: 2000,
   minDailyProteinGoal: 20,
   maxDailyProteinGoal: 400,
+  minDailyCalorieGoal: 1000,
+  maxDailyCalorieGoal: 6000,
+  minDailyWaterGoalMl: 1000,
+  maxDailyWaterGoalMl: 8000,
+  minWaterAmountMl: 50,
+  maxWaterAmountMl: 2000,
   minBodyWeightKg: 30,
   maxBodyWeightKg: 250,
   maxReps: 2000,

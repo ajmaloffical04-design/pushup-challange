@@ -2,7 +2,7 @@
   "entities": {
     "UserProfile": {
       "title": "UserProfile",
-      "description": "User fitness targets and body metrics for calorie burn estimation.",
+      "description": "User profile, body metrics (name, height, weight), personalized calorie/protein/water targets, and reminder preferences.",
       "type": "object",
       "properties": {
         "userId": {
@@ -12,17 +12,62 @@
           "pattern": "^[a-zA-Z0-9_\\-]+$",
           "description": "Firebase Auth UID of the user."
         },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Editable athlete name shown across the app (default: Ajmal)."
+        },
+        "heightCm": {
+          "type": "number",
+          "description": "User height in centimeters (100 to 240, default: 181)."
+        },
+        "bodyWeightKg": {
+          "type": "number",
+          "description": "User body weight in kilograms for accurate calorie, protein, and water calculations (30 to 250, default: 74)."
+        },
+        "age": {
+          "type": "number",
+          "description": "User age in years for Mifflin-St Jeor BMR/TDEE calculation (13 to 100)."
+        },
+        "activityLevel": {
+          "type": "string",
+          "enum": ["moderate", "active", "athlete"],
+          "maxLength": 16,
+          "description": "Training activity multiplier for daily calorie and hydration plans."
+        },
+        "goalMode": {
+          "type": "string",
+          "enum": ["cut", "maintain", "lean_bulk"],
+          "maxLength": 16,
+          "description": "Primary body composition goal used to personalize daily calories and protein."
+        },
         "dailyRepGoal": {
           "type": "number",
           "description": "Daily push-up repetition target (10 to 2000)."
         },
         "dailyProteinGoal": {
           "type": "number",
-          "description": "Daily post-workout protein target in grams (20 to 400)."
+          "description": "Daily protein target in grams (20 to 400)."
         },
-        "bodyWeightKg": {
+        "dailyCalorieGoal": {
           "type": "number",
-          "description": "User body weight in kilograms for accurate calorie calculation (30 to 250)."
+          "description": "Daily personalized calorie target in kcal (1000 to 6000)."
+        },
+        "dailyWaterGoalMl": {
+          "type": "number",
+          "description": "Daily personalized hydration target in milliliters (1000 to 8000)."
+        },
+        "waterRemindersEnabled": {
+          "type": "boolean",
+          "description": "Whether time-slotted hydration browser notifications are enabled."
+        },
+        "waterWakeTime": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+          "description": "Morning wake-up time (24h HH:MM) used to anchor the daily water schedule."
         },
         "reminderEnabled": {
           "type": "boolean",
@@ -33,7 +78,7 @@
           "minLength": 5,
           "maxLength": 5,
           "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
-          "description": "Scheduled daily reminder time in 24-hour HH:MM format."
+          "description": "Scheduled daily workout reminder time in 24-hour HH:MM format."
         },
         "reminderPushUpType": {
           "type": "string",
@@ -63,7 +108,7 @@
     },
     "WorkoutSet": {
       "title": "WorkoutSet",
-      "description": "A completed push-up workout set with muscle target, timer duration, and calories burned.",
+      "description": "A completed push-up or dumbbell workout set with muscle target, timer duration, and calories burned.",
       "type": "object",
       "properties": {
         "userId": {
@@ -88,11 +133,11 @@
           "type": "string",
           "enum": ["shoulder", "bicep", "tricep", "wings"],
           "maxLength": 16,
-          "description": "Target muscle push-up variation."
+          "description": "Target muscle variation."
         },
         "reps": {
           "type": "number",
-          "description": "Number of push-up repetitions completed (1 to 2000)."
+          "description": "Number of repetitions completed (1 to 2000)."
         },
         "durationMs": {
           "type": "number",
@@ -105,7 +150,7 @@
         "notes": {
           "type": "string",
           "maxLength": 200,
-          "description": "Optional note about the set."
+          "description": "Optional note about the set (includes dumbbell weight metadata when applicable)."
         },
         "createdAt": {
           "type": "string",
@@ -127,7 +172,7 @@
     },
     "ProteinLog": {
       "title": "ProteinLog",
-      "description": "Post-push-up protein food or drink logged by the user.",
+      "description": "Post-workout protein food or meal logged by the user.",
       "type": "object",
       "properties": {
         "userId": {
@@ -185,20 +230,83 @@
         "relatedSetId",
         "createdAt"
       ]
+    },
+    "WaterLog": {
+      "title": "WaterLog",
+      "description": "Scheduled or quick-added water intake entry logged by the user for daily hydration tracking.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "dateKey": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Local calendar date in YYYY-MM-DD format."
+        },
+        "slotId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Schedule slot identifier (e.g., morning_wake, post_workout, quick_add)."
+        },
+        "slotLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Human-readable hydration time-slot label."
+        },
+        "scheduledTime": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+          "description": "Scheduled reminder time for this slot in 24h HH:MM format."
+        },
+        "amountMl": {
+          "type": "number",
+          "description": "Water volume consumed in milliliters (50 to 2000)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the water intake was logged."
+        }
+      },
+      "required": [
+        "userId",
+        "dateKey",
+        "slotId",
+        "slotLabel",
+        "scheduledTime",
+        "amountMl",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
-      "description": "Private fitness profile and daily goals owned by a single user."
+      "description": "Private athlete profile, height/weight, hydration schedule preferences, and daily goals owned by a single user."
     },
     "/users/{userId}/workoutSets/{setId}": {
       "schema": { "$ref": "#/entities/WorkoutSet" },
-      "description": "Completed push-up workout sets for the user."
+      "description": "Completed push-up and dumbbell workout sets for the user."
     },
     "/users/{userId}/proteinLogs/{logId}": {
       "schema": { "$ref": "#/entities/ProteinLog" },
-      "description": "Post-push-up protein foods logged by the user."
+      "description": "Post-workout protein foods and meals logged by the user."
+    },
+    "/users/{userId}/waterLogs/{logId}": {
+      "schema": { "$ref": "#/entities/WaterLog" },
+      "description": "Daily hydration intake logs linked to scheduled morning-to-night water slots."
     }
   }
 }
