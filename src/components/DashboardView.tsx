@@ -149,7 +149,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         <div
           role="tablist"
           aria-label="Analytics timeframe"
-          className="inline-flex items-center gap-1 p-1 rounded-full bg-black/[0.06] dark:bg-white/[0.08] self-start sm:self-auto"
+          className="grid grid-cols-3 sm:inline-flex items-center gap-1 p-1 rounded-full bg-black/[0.06] dark:bg-white/[0.08] w-full sm:w-auto"
         >
           {([7, 14, 30] as RangeDays[]).map((days) => (
             <button
@@ -158,7 +158,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               role="tab"
               aria-selected={rangeDays === days}
               onClick={() => setRangeDays(days)}
-              className={`px-4 py-2 rounded-full text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`px-3 sm:px-4 py-2 rounded-full text-xs font-semibold text-center transition-all whitespace-nowrap cursor-pointer ${
                 rangeDays === days
                   ? 'bg-white dark:bg-[#2C2C32] text-[#0A0A0C] dark:text-white shadow-sm'
                   : 'text-[#52525B] dark:text-[#A1A1AA] hover:text-[#0A0A0C] dark:hover:text-white'

@@ -1,20 +1,52 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Activity, BarChart3, BellRing, ClipboardList, LogIn, LogOut, Timer, X } from 'lucide-react';
+import {
+  Activity,
+  BarChart3,
+  BellRing,
+  CalendarCheck,
+  Check,
+  ClipboardList,
+  Dumbbell,
+  Flame,
+  LogIn,
+  LogOut,
+  ScanLine,
+  Timer,
+  X,
+} from 'lucide-react';
 import { AnimationsView } from './components/AnimationsView';
+import { BodyAnalysisView } from './components/BodyAnalysisView';
 import { DailyLogView } from './components/DailyLogView';
 import { DailyReminderModal } from './components/DailyReminderModal';
 import { DashboardView } from './components/DashboardView';
+import { DumbbellStudio } from './components/DumbbellStudio';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { ThirtyDayPlanView } from './components/ThirtyDayPlanView';
 import { TimerStudio } from './components/TimerStudio';
 import { useDailyReminder } from './hooks/useDailyReminder';
 import { usePushrData } from './hooks/usePushrData';
-import { formatReminderTime12h, getLocalDateKey, NavTab, PushUpType } from './types';
+import {
+  DUMBBELL_DAILY_TARGET_SETS,
+  formatReminderTime12h,
+  getLocalDateKey,
+  isDumbbellSet,
+  NavTab,
+  PushUpType,
+  WorkoutMode,
+} from './types';
 
-const NAV_ITEMS: Array<{ id: NavTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
-  { id: 'workout', label: 'Workout', icon: Timer },
-  { id: 'animations', label: 'Animations', icon: Activity },
-  { id: 'log', label: 'Daily Log', icon: ClipboardList },
-  { id: 'dashboard', label: 'Progress', icon: BarChart3 },
+const NAV_ITEMS: Array<{
+  id: NavTab;
+  label: string;
+  mobileLabel: string;
+  icon: React.ComponentType<{ className?: string }>;
+}> = [
+  { id: 'workout', label: 'Workout', mobileLabel: 'Workout', icon: Timer },
+  { id: 'animations', label: 'Animations', mobileLabel: 'Form', icon: Activity },
+  { id: 'body', label: 'Body', mobileLabel: 'Body', icon: ScanLine },
+  { id: 'plan', label: '30-Day', mobileLabel: 'Plan', icon: CalendarCheck },
+  { id: 'log', label: 'Log', mobileLabel: 'Log', icon: ClipboardList },
+  { id: 'dashboard', label: 'Progress', mobileLabel: 'Stats', icon: BarChart3 },
 ];
 
 function PushrAppContent() {
@@ -36,7 +68,9 @@ function PushrAppContent() {
   } = usePushrData();
 
   const [activeTab, setActiveTab] = useState<NavTab>('workout');
+  const [workoutMode, setWorkoutMode] = useState<WorkoutMode>('pushup');
   const [activePushUpType, setActivePushUpType] = useState<PushUpType>('shoulder');
+  const [activeDumbbellType, setActiveDumbbellType] = useState<PushUpType>('bicep');
   const [reminderModalOpen, setReminderModalOpen] = useState(false);
   const [isDark, setIsDark] = useState<boolean>(() => {
     try {
@@ -71,8 +105,14 @@ function PushrAppContent() {
   const todayKey = getLocalDateKey();
   const todayStats = useMemo(() => {
     const sets = workoutSets.filter((s) => s.dateKey === todayKey);
+    const pushUpSets = sets.filter((s) => !isDumbbellSet(s));
+    const dumbbellSets = sets.filter(isDumbbellSet);
     return {
       setsCount: sets.length,
+      pushUpSetsCount: pushUpSets.length,
+      pushUpTotalReps: pushUpSets.reduce((sum, s) => sum + s.reps, 0),
+      dumbbellSets,
+      dumbbellSetsCount: dumbbellSets.length,
       totalReps: sets.reduce((sum, s) => sum + s.reps, 0),
       totalCalories: sets.reduce((sum, s) => sum + s.caloriesBurned, 0),
     };
@@ -103,6 +143,7 @@ function PushrAppContent() {
     reps: number;
     durationMs: number;
     notes: string;
+    caloriesBurnedOverride?: number;
     selectedProteinFoods: Array<{
       foodName: string;
       serving: string;
@@ -115,6 +156,7 @@ function PushrAppContent() {
       reps: payload.reps,
       durationMs: payload.durationMs,
       notes: payload.notes,
+      caloriesBurnedOverride: payload.caloriesBurnedOverride,
     });
 
     for (const food of payload.selectedProteinFoods) {
@@ -149,10 +191,10 @@ function PushrAppContent() {
             Pushr
           </button>
 
-          {/* Zone 2: 4 Concise Single-Line Nav Links (Desktop) */}
+          {/* Zone 2: Concise Single-Line Nav Links (Desktop) */}
           <nav
             aria-label="Primary navigation"
-            className="hidden md:flex items-center gap-7 text-sm font-medium"
+            className="hidden md:flex items-center gap-6 text-sm font-medium"
           >
             {NAV_ITEMS.map((item) => {
               const active = activeTab === item.id;
@@ -201,7 +243,7 @@ function PushrAppContent() {
       </header>
 
       {/* Main Content Canvas */}
-      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-5 sm:pt-7 pb-24 md:pb-12">
+      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-4 sm:pt-7 pb-28 md:pb-12">
         {activeAlert && (
           <div
             role="alert"
@@ -244,31 +286,154 @@ function PushrAppContent() {
         )}
 
         {activeTab === 'workout' && (
-          <TimerStudio
-            activePushUpType={activePushUpType}
-            onChangePushUpType={setActivePushUpType}
-            todaySetsCount={todayStats.setsCount}
-            todayTotalReps={todayStats.totalReps}
-            todayTotalCalories={todayStats.totalCalories}
-            bodyWeightKg={profile.bodyWeightKg}
-            isDark={isDark}
-            onToggleDark={() => setIsDark((d) => !d)}
-            reminderEnabled={profile.reminderEnabled}
-            reminderTime={profile.reminderTime}
-            onOpenReminder={() => setReminderModalOpen(true)}
-            onSaveCompletedSet={handleSaveCompletedSet}
-          />
+          <div className="space-y-4 sm:space-y-5">
+            {/* Daily Workout Switcher: Push-Ups + Dumbbells (2 Sets) */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div
+                role="tablist"
+                aria-label="Daily workout exercise mode"
+                className="grid grid-cols-2 sm:inline-flex items-center gap-1.5 p-1 rounded-full bg-white/80 dark:bg-[#17171B] border border-black/[0.07] dark:border-white/[0.08] shadow-xs w-full sm:w-auto"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={workoutMode === 'pushup'}
+                  onClick={() => setWorkoutMode('pushup')}
+                  className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 rounded-full text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
+                    workoutMode === 'pushup'
+                      ? 'bg-[#0A0A0C] text-white dark:bg-white dark:text-[#0A0A0C] shadow-sm'
+                      : 'text-[#52525B] dark:text-[#A1A1AA] hover:text-[#0A0A0C] dark:hover:text-white'
+                  }`}
+                >
+                  <Flame className="w-3.5 h-3.5 shrink-0" />
+                  <span>Push-Ups</span>
+                  <span
+                    className={`font-sf-mono text-[11px] tabular-nums ${
+                      workoutMode === 'pushup' ? 'opacity-80' : 'text-[#8E8E93]'
+                    }`}
+                  >
+                    {todayStats.pushUpSetsCount} sets
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={workoutMode === 'dumbbell'}
+                  onClick={() => setWorkoutMode('dumbbell')}
+                  className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 rounded-full text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
+                    workoutMode === 'dumbbell'
+                      ? 'bg-[#141519] text-[#D4F51D] shadow-sm'
+                      : 'text-[#52525B] dark:text-[#A1A1AA] hover:text-[#0A0A0C] dark:hover:text-white'
+                  }`}
+                >
+                  <Dumbbell className="w-3.5 h-3.5 shrink-0" />
+                  <span>Dumbbells</span>
+                  <span
+                    className={`inline-flex items-center gap-1 font-sf-mono text-[11px] tabular-nums ${
+                      workoutMode === 'dumbbell'
+                        ? 'text-white/90'
+                        : todayStats.dumbbellSetsCount >= DUMBBELL_DAILY_TARGET_SETS
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : 'text-[#8E8E93]'
+                    }`}
+                  >
+                    {Math.min(todayStats.dumbbellSetsCount, DUMBBELL_DAILY_TARGET_SETS)}/{DUMBBELL_DAILY_TARGET_SETS} sets
+                    {todayStats.dumbbellSetsCount >= DUMBBELL_DAILY_TARGET_SETS && (
+                      <Check className="w-3 h-3 stroke-[2.8]" />
+                    )}
+                  </span>
+                </button>
+              </div>
+
+              <div className="hidden sm:flex items-center gap-2 text-xs text-[#6E6E73] dark:text-[#9898A0] tabular-nums">
+                <span>Daily Mix:</span>
+                <strong className="font-semibold text-[#0A0A0C] dark:text-white">
+                  {todayStats.pushUpSetsCount} Push-Up
+                </strong>
+                <span>·</span>
+                <strong className="font-semibold text-[#0A0A0C] dark:text-white">
+                  {todayStats.dumbbellSetsCount}/{DUMBBELL_DAILY_TARGET_SETS} Dumbbell Sets
+                </strong>
+              </div>
+            </div>
+
+            {workoutMode === 'pushup' ? (
+              <TimerStudio
+                activePushUpType={activePushUpType}
+                onChangePushUpType={setActivePushUpType}
+                todaySetsCount={todayStats.pushUpSetsCount}
+                todayTotalReps={todayStats.pushUpTotalReps}
+                todayTotalCalories={todayStats.totalCalories}
+                bodyWeightKg={profile.bodyWeightKg}
+                isDark={isDark}
+                onToggleDark={() => setIsDark((d) => !d)}
+                reminderEnabled={profile.reminderEnabled}
+                reminderTime={profile.reminderTime}
+                onOpenReminder={() => setReminderModalOpen(true)}
+                onSaveCompletedSet={handleSaveCompletedSet}
+              />
+            ) : (
+              <DumbbellStudio
+                activeMuscleType={activeDumbbellType}
+                onChangeMuscleType={setActiveDumbbellType}
+                todayDumbbellSets={todayStats.dumbbellSets}
+                todayTotalCalories={todayStats.totalCalories}
+                bodyWeightKg={profile.bodyWeightKg}
+                reminderEnabled={profile.reminderEnabled}
+                reminderTime={profile.reminderTime}
+                onOpenReminder={() => setReminderModalOpen(true)}
+                onSaveCompletedSet={handleSaveCompletedSet}
+              />
+            )}
+          </div>
         )}
 
         {activeTab === 'animations' && (
           <AnimationsView
-            selectedType={activePushUpType}
+            selectedType={workoutMode === 'dumbbell' ? activeDumbbellType : activePushUpType}
+            workoutMode={workoutMode}
             bodyWeightKg={profile.bodyWeightKg}
-            onSelectType={setActivePushUpType}
-            onStartTraining={(type) => {
+            onChangeMode={setWorkoutMode}
+            onSelectType={(type) => {
+              if (workoutMode === 'dumbbell') {
+                setActiveDumbbellType(type);
+              } else {
+                setActivePushUpType(type);
+              }
+            }}
+            onStartTraining={(type, mode) => {
+              setWorkoutMode(mode);
+              if (mode === 'dumbbell') {
+                setActiveDumbbellType(type);
+              } else {
+                setActivePushUpType(type);
+              }
+              setActiveTab('workout');
+            }}
+          />
+        )}
+
+        {activeTab === 'body' && (
+          <BodyAnalysisView
+            athleteName={user?.displayName || 'Pushr Athlete'}
+            profile={profile}
+            workoutSets={workoutSets}
+            proteinLogs={proteinLogs}
+            onUpdateTargets={updateProfileTargets}
+            onTrainMuscle={(type) => {
               setActivePushUpType(type);
               setActiveTab('workout');
             }}
+          />
+        )}
+
+        {activeTab === 'plan' && (
+          <ThirtyDayPlanView
+            profile={profile}
+            onAddProteinLog={addProteinLog}
+            onOpenReminder={() => setReminderModalOpen(true)}
+            onShowToast={showToast}
           />
         )}
 
@@ -332,7 +497,7 @@ function PushrAppContent() {
         aria-label="Mobile navigation"
         className="md:hidden fixed bottom-0 left-0 right-0 z-30 h-16 bg-white/90 dark:bg-[#111114]/90 backdrop-blur-xl border-t border-black/[0.08] dark:border-white/[0.09]"
       >
-        <div className="grid grid-cols-4 h-full max-w-md mx-auto">
+        <div className="grid grid-cols-6 h-full max-w-lg mx-auto px-1">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -347,8 +512,10 @@ function PushrAppContent() {
                     : 'text-[#8E8E93] dark:text-[#71717A]'
                 }`}
               >
-                <Icon className={`w-5 h-5 ${active ? 'stroke-[2.4]' : 'stroke-[1.8]'}`} />
-                <span className="text-[10px] font-semibold tracking-tight">{item.label}</span>
+                <Icon className={`w-[18px] h-[18px] ${active ? 'stroke-[2.4]' : 'stroke-[1.8]'}`} />
+                <span className="text-[10px] leading-none font-semibold tracking-tight whitespace-nowrap">
+                  {item.mobileLabel}
+                </span>
               </button>
             );
           })}

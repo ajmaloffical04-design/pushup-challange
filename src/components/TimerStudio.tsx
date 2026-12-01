@@ -338,18 +338,18 @@ export const TimerStudio: React.FC<TimerStudioProps> = ({
   const variationMeta = PUSH_UP_VARIATIONS[activePushUpType];
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-stretch">
       {/* LEFT / DOMINANT FOCAL ANCHOR: Exact Pushr Studio Counter Stage */}
       <section
         aria-label="Push-Up Counter Studio"
-        className="lg:col-span-7 relative overflow-hidden rounded-[36px] pushr-spotlight border border-black/[0.08] dark:border-white/[0.08] shadow-[0_24px_60px_-24px_rgba(0,0,0,0.18)] flex flex-col justify-between min-h-[560px] sm:min-h-[620px] p-5 sm:p-7 select-none"
+        className="lg:col-span-7 relative overflow-hidden rounded-[32px] sm:rounded-[36px] pushr-spotlight border border-black/[0.08] dark:border-white/[0.08] shadow-[0_24px_60px_-24px_rgba(0,0,0,0.18)] flex flex-col justify-between gap-4 sm:gap-5 min-h-[520px] sm:min-h-[620px] px-4 py-5 sm:p-7 select-none"
       >
-        {/* Top Row: Variation selector + Camera & Sound controls (matching Pushr top-right camera pill) */}
-        <div className="relative z-10 flex items-center justify-between gap-3">
+        {/* Top Controls: Stacked cleanly on mobile (icons top-right + full-width 4-tab bar), single row on sm+ */}
+        <div className="relative z-10 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-3">
           <div
             role="tablist"
             aria-label="Push-up muscle variation"
-            className="flex items-center gap-1 p-1 rounded-full bg-black/[0.055] dark:bg-white/[0.08] backdrop-blur-md"
+            className="grid grid-cols-4 sm:inline-flex items-center gap-1 p-1 rounded-full bg-black/[0.055] dark:bg-white/[0.08] backdrop-blur-md w-full sm:w-auto"
           >
             {PUSH_UP_ORDER.map((typeKey) => {
               const active = typeKey === activePushUpType;
@@ -360,7 +360,7 @@ export const TimerStudio: React.FC<TimerStudioProps> = ({
                   role="tab"
                   aria-selected={active}
                   onClick={() => onChangePushUpType(typeKey)}
-                  className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`px-2 sm:px-3.5 py-2 sm:py-1.5 rounded-full text-xs font-semibold text-center transition-all whitespace-nowrap cursor-pointer ${
                     active
                       ? 'bg-white dark:bg-[#2C2C32] text-[#0A0A0C] dark:text-white shadow-sm'
                       : 'text-[#52525B] dark:text-[#A1A1AA] hover:text-[#0A0A0C] dark:hover:text-white'
@@ -372,7 +372,7 @@ export const TimerStudio: React.FC<TimerStudioProps> = ({
             })}
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center justify-end gap-2.5 shrink-0">
             <button
               type="button"
               onClick={onOpenReminder}
@@ -425,7 +425,7 @@ export const TimerStudio: React.FC<TimerStudioProps> = ({
 
         {/* Optional Camera PIP preview when active */}
         {cameraActive && (
-          <div className="relative z-10 mt-3 self-end flex items-center gap-2.5 px-3 py-1.5 rounded-2xl bg-black/80 text-white text-xs">
+          <div className="relative z-10 self-end flex items-center gap-2.5 px-3 py-1.5 rounded-2xl bg-black/80 text-white text-xs">
             <video
               ref={videoRef}
               muted
@@ -438,7 +438,7 @@ export const TimerStudio: React.FC<TimerStudioProps> = ({
         )}
 
         {cameraNotice && (
-          <p className="relative z-10 mt-2 text-center text-xs text-[#6E6E73] dark:text-[#A1A1AA]">
+          <p className="relative z-10 text-center text-xs text-[#6E6E73] dark:text-[#A1A1AA] px-2">
             {cameraNotice}
           </p>
         )}
@@ -455,9 +455,9 @@ export const TimerStudio: React.FC<TimerStudioProps> = ({
             }
           }}
           aria-label="Count one push-up rep"
-          className="relative z-10 flex-1 flex flex-col items-center justify-center py-6 cursor-pointer group focus:outline-none"
+          className="relative z-10 flex-1 flex flex-col items-center justify-center py-3 sm:py-6 cursor-pointer group focus:outline-none"
         >
-          <div className="flex flex-col items-center gap-1.5 mb-1">
+          <div className="flex flex-col items-center gap-2 mb-2">
             <span className="font-sf-display text-xs sm:text-sm font-semibold tracking-[0.14em] text-[#52525B] dark:text-[#A1A1AA] tabular-nums">
               {repsPerSet > 0 ? `SET ${setNumber} · ${reps} / ${repsPerSet}` : `SET ${setNumber}`}
             </span>
@@ -476,11 +476,11 @@ export const TimerStudio: React.FC<TimerStudioProps> = ({
           </div>
 
           {/* Primary High-Contrast SF Pro Display Numeral */}
-          <div className="relative flex flex-col items-center">
+          <div className="relative flex flex-col items-center my-1">
             <span
               key={reps}
               className="font-sf-display font-bold tabular-nums leading-[0.9] tracking-[-0.04em] text-[#050507] dark:text-white transition-transform duration-150 group-active:scale-[0.96]"
-              style={{ fontSize: 'clamp(6.5rem, 15vw, 9.5rem)' }}
+              style={{ fontSize: 'clamp(5.25rem, 20vw, 9.25rem)' }}
             >
               {reps}
             </span>
@@ -488,14 +488,14 @@ export const TimerStudio: React.FC<TimerStudioProps> = ({
             {/* Signature Pushr Soft Floor Reflection */}
             <span
               aria-hidden="true"
-              className="font-sf-display font-bold tabular-nums leading-[0.86] tracking-[-0.04em] text-[#050507] dark:text-white pushr-reflection -mt-1"
-              style={{ fontSize: 'clamp(6.5rem, 15vw, 9.5rem)' }}
+              className="font-sf-display font-bold tabular-nums leading-[0.84] tracking-[-0.04em] text-[#050507] dark:text-white pushr-reflection -mt-1"
+              style={{ fontSize: 'clamp(5.25rem, 20vw, 9.25rem)' }}
             >
               {reps}
             </span>
           </div>
 
-          <div className="mt-2 flex items-center gap-3">
+          <div className="mt-3 flex items-center justify-center gap-3 w-full">
             <button
               type="button"
               onClick={(e) => {
@@ -503,14 +503,14 @@ export const TimerStudio: React.FC<TimerStudioProps> = ({
                 decrementRep();
               }}
               aria-label="Subtract 1 rep"
-              className="w-8 h-8 rounded-full bg-black/[0.06] dark:bg-white/[0.08] flex items-center justify-center text-[#52525B] dark:text-[#D4D4D8] hover:bg-black/10 dark:hover:bg-white/15 transition-colors cursor-pointer"
+              className="w-10 h-10 sm:w-9 sm:h-9 rounded-full bg-black/[0.06] dark:bg-white/[0.08] flex items-center justify-center text-[#52525B] dark:text-[#D4D4D8] hover:bg-black/10 dark:hover:bg-white/15 transition-colors cursor-pointer shrink-0"
             >
-              <Minus className="w-3.5 h-3.5" />
+              <Minus className="w-4 h-4" />
             </button>
-            <span className="text-xs font-medium text-[#6E6E73] dark:text-[#9898A0] tabular-nums">
+            <span className="text-xs font-medium text-[#6E6E73] dark:text-[#9898A0] tabular-nums text-center">
               {repsPerSet > 0
                 ? `${Math.max(0, repsPerSet - reps)} left for Set ${setNumber} · ${liveSetCalories.toFixed(1)} kcal`
-                : `Tap number or press Space · ${liveSetCalories.toFixed(1)} kcal`}
+                : `Tap number or Space · ${liveSetCalories.toFixed(1)} kcal`}
             </span>
             <button
               type="button"
@@ -519,21 +519,21 @@ export const TimerStudio: React.FC<TimerStudioProps> = ({
                 incrementRep();
               }}
               aria-label="Add 1 rep"
-              className="w-8 h-8 rounded-full bg-black/[0.06] dark:bg-white/[0.08] flex items-center justify-center text-[#52525B] dark:text-[#D4D4D8] hover:bg-black/10 dark:hover:bg-white/15 transition-colors cursor-pointer"
+              className="w-10 h-10 sm:w-9 sm:h-9 rounded-full bg-black/[0.06] dark:bg-white/[0.08] flex items-center justify-center text-[#52525B] dark:text-[#D4D4D8] hover:bg-black/10 dark:hover:bg-white/15 transition-colors cursor-pointer shrink-0"
             >
-              <Plus className="w-3.5 h-3.5" />
+              <Plus className="w-4 h-4" />
             </button>
           </div>
         </div>
 
-        {/* BOTTOM CONTROLS: Exact 2-Row Pushr Frosted Pill Cluster */}
-        <div className="relative z-10 flex flex-col items-center gap-3 pb-1">
+        {/* BOTTOM CONTROLS: Exact 2-Row Pushr Frosted Pill Cluster with Mobile Breathing Space */}
+        <div className="relative z-10 flex flex-col items-center gap-3.5 pt-1 pb-1">
           {/* Reps-per-Set & Timer Duration Selectors */}
-          <div className="flex flex-wrap items-center justify-center gap-2">
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 w-full">
             <div
               role="group"
               aria-label="Push-ups per set"
-              className="flex items-center gap-0.5 p-1 rounded-full bg-black/[0.045] dark:bg-white/[0.06]"
+              className="grid grid-cols-5 sm:inline-flex items-center gap-0.5 p-1 rounded-full bg-black/[0.045] dark:bg-white/[0.06] w-full max-w-[330px] sm:w-auto"
             >
               {REP_TARGET_PRESETS.map((opt) => {
                 const active = repsPerSet === opt.value;
@@ -542,7 +542,7 @@ export const TimerStudio: React.FC<TimerStudioProps> = ({
                     key={opt.label}
                     type="button"
                     onClick={() => handleSelectRepsPerSet(opt.value)}
-                    className={`px-2.5 py-1 rounded-full text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    className={`px-1.5 sm:px-2.5 py-1.5 sm:py-1 rounded-full text-[11px] font-medium text-center transition-colors whitespace-nowrap cursor-pointer ${
                       active
                         ? 'bg-white dark:bg-[#2C2C32] text-[#0A0A0C] dark:text-white shadow-xs'
                         : 'text-[#6E6E73] dark:text-[#9898A0] hover:text-[#0A0A0C] dark:hover:text-white'
@@ -557,7 +557,7 @@ export const TimerStudio: React.FC<TimerStudioProps> = ({
             <div
               role="group"
               aria-label="Timer duration"
-              className="flex items-center gap-0.5 p-1 rounded-full bg-black/[0.045] dark:bg-white/[0.06]"
+              className="grid grid-cols-5 sm:inline-flex items-center gap-0.5 p-1 rounded-full bg-black/[0.045] dark:bg-white/[0.06] w-full max-w-[330px] sm:w-auto"
             >
               {TIMER_PRESETS.map((preset) => {
                 const active = timerPresetSec === preset.seconds;
@@ -566,7 +566,7 @@ export const TimerStudio: React.FC<TimerStudioProps> = ({
                     key={preset.id}
                     type="button"
                     onClick={() => handleSelectTimerPreset(preset.seconds)}
-                    className={`px-2.5 py-1 rounded-full text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    className={`px-1.5 sm:px-2.5 py-1.5 sm:py-1 rounded-full text-[11px] font-medium text-center transition-colors whitespace-nowrap cursor-pointer ${
                       active
                         ? 'bg-white dark:bg-[#2C2C32] text-[#0A0A0C] dark:text-white shadow-xs'
                         : 'text-[#6E6E73] dark:text-[#9898A0] hover:text-[#0A0A0C] dark:hover:text-white'
@@ -580,17 +580,17 @@ export const TimerStudio: React.FC<TimerStudioProps> = ({
           </div>
 
           {/* Row 1 (Exact Screenshot Match): Moon Toggle + TOTAL pill */}
-          <div className="flex items-center justify-center gap-3">
+          <div className="flex items-center justify-center gap-3 mt-0.5">
             <button
               type="button"
               onClick={onToggleDark}
               aria-label={isDark ? 'Switch to light studio mode' : 'Switch to dark studio mode'}
-              className="w-14 h-14 rounded-full pushr-pill flex items-center justify-center text-[#0A0A0C] dark:text-white hover:scale-105 active:scale-95 transition-transform cursor-pointer"
+              className="w-12 h-12 sm:w-14 sm:h-14 rounded-full pushr-pill flex items-center justify-center text-[#0A0A0C] dark:text-white hover:scale-105 active:scale-95 transition-transform cursor-pointer"
             >
               {isDark ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5 fill-current" />}
             </button>
 
-            <div className="h-14 px-7 rounded-full pushr-pill flex items-center justify-center gap-2">
+            <div className="h-12 sm:h-14 px-6 sm:px-7 rounded-full pushr-pill flex items-center justify-center gap-2">
               <span className="text-xs font-semibold tracking-[0.06em] text-[#6E6E73] dark:text-[#A1A1AA]">
                 TOTAL
               </span>
@@ -602,9 +602,9 @@ export const TimerStudio: React.FC<TimerStudioProps> = ({
 
           {/* Row 2 (Exact Screenshot Match): Stopwatch/Timer Pill + Pause/Play Circle + Vibrant Red Stop Circle */}
           <div className="flex items-center justify-center gap-3">
-            <div className="h-14 px-6 rounded-full pushr-pill flex items-center justify-center gap-2.5 min-w-[164px]">
-              <Timer className="w-4 h-4 text-[#8E8E93]" />
-              <span className="font-sf-mono text-base font-semibold tabular-nums text-[#1C1C1E] dark:text-white">
+            <div className="h-12 sm:h-14 px-5 sm:px-6 rounded-full pushr-pill flex items-center justify-center gap-2.5 min-w-[144px] sm:min-w-[164px]">
+              <Timer className="w-4 h-4 text-[#8E8E93] shrink-0" />
+              <span className="font-sf-mono text-sm sm:text-base font-semibold tabular-nums text-[#1C1C1E] dark:text-white">
                 {formatStopwatch(displayTimeMs)}
               </span>
             </div>
@@ -613,7 +613,7 @@ export const TimerStudio: React.FC<TimerStudioProps> = ({
               type="button"
               onClick={() => setIsRunning((r) => !r)}
               aria-label={isRunning ? 'Pause timer' : 'Start timer'}
-              className="w-14 h-14 rounded-full pushr-pill flex items-center justify-center text-[#0A0A0C] dark:text-white hover:scale-105 active:scale-95 transition-transform cursor-pointer"
+              className="w-12 h-12 sm:w-14 sm:h-14 rounded-full pushr-pill flex items-center justify-center text-[#0A0A0C] dark:text-white hover:scale-105 active:scale-95 transition-transform cursor-pointer shrink-0"
             >
               {isRunning ? (
                 <Pause className="w-5 h-5 fill-current" />
@@ -627,7 +627,7 @@ export const TimerStudio: React.FC<TimerStudioProps> = ({
               onClick={handleStopOrFinish}
               aria-label={reps > 0 ? 'Finish set and view calorie burn' : 'Reset timer'}
               title={reps > 0 ? 'Finish set, see calories burned & log protein' : 'Reset timer'}
-              className="w-14 h-14 rounded-full pushr-stop-btn flex items-center justify-center text-white hover:brightness-105 active:scale-95 transition-all cursor-pointer"
+              className="w-12 h-12 sm:w-14 sm:h-14 rounded-full pushr-stop-btn flex items-center justify-center text-white hover:brightness-105 active:scale-95 transition-all cursor-pointer shrink-0"
             >
               <X className="w-5 h-5 stroke-[2.5]" />
             </button>

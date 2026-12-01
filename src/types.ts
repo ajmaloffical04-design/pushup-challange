@@ -1,6 +1,8 @@
 export type PushUpType = 'shoulder' | 'bicep' | 'tricep' | 'wings';
 
-export type NavTab = 'workout' | 'animations' | 'log' | 'dashboard';
+export type WorkoutMode = 'pushup' | 'dumbbell';
+
+export type NavTab = 'workout' | 'animations' | 'body' | 'plan' | 'log' | 'dashboard';
 
 export interface UserProfile {
   userId: string;
@@ -116,6 +118,113 @@ export const PUSH_UP_VARIATIONS: Record<PushUpType, PushUpVariationMeta> = {
 
 export const PUSH_UP_ORDER: PushUpType[] = ['shoulder', 'bicep', 'tricep', 'wings'];
 
+export interface DumbbellExerciseMeta {
+  id: PushUpType;
+  label: string;
+  exerciseName: string;
+  targetMuscles: string;
+  kcalMultiplier: number;
+  accentColor: string;
+  gripAndStance: string;
+  recommendedWeightKg: number;
+  defaultRepsPerSet: number;
+  cues: string[];
+  recommendedProteinTip: string;
+}
+
+export const DUMBBELL_VARIATIONS: Record<PushUpType, DumbbellExerciseMeta> = {
+  bicep: {
+    id: 'bicep',
+    label: 'Bicep',
+    exerciseName: 'Dumbbell Bicep Curl',
+    targetMuscles: 'Biceps Brachii & Brachialis',
+    kcalMultiplier: 1.14,
+    accentColor: '#D4F51D',
+    gripAndStance: 'Stand tall, palms forward, elbows pinned tight to your ribs',
+    recommendedWeightKg: 7.5,
+    defaultRepsPerSet: 12,
+    cues: [
+      'Keep your shoulders down and elbows locked at your sides—do not swing your torso.',
+      'Curl both dumbbells smoothly up toward your shoulders and squeeze hard for 1 second.',
+      'Lower slowly on a controlled 2-second count to keep constant tension on the biceps.',
+    ],
+    recommendedProteinTip: 'Take 25g whey or 3 boiled eggs after 2 dumbbell curl sets for fast arm recovery.',
+  },
+  shoulder: {
+    id: 'shoulder',
+    label: 'Shoulder',
+    exerciseName: 'Dumbbell Overhead Press',
+    targetMuscles: 'Anterior & Medial Deltoids',
+    kcalMultiplier: 1.24,
+    accentColor: '#D4F51D',
+    gripAndStance: 'Dumbbells at ear height, palms facing forward, core braced',
+    recommendedWeightKg: 7.5,
+    defaultRepsPerSet: 12,
+    cues: [
+      'Brace your abs and glutes so your lower back stays neutral as you press upward.',
+      'Drive the dumbbells straight overhead until arms extend without clanking weights together.',
+      'Lower with control back to ear level before initiating the next repetition.',
+    ],
+    recommendedProteinTip: 'Pair overhead pressing with Greek yogurt or chicken breast for shoulder strength.',
+  },
+  tricep: {
+    id: 'tricep',
+    label: 'Tricep',
+    exerciseName: 'Overhead Tricep Extension',
+    targetMuscles: 'Triceps Brachii (Long & Medial Heads)',
+    kcalMultiplier: 1.16,
+    accentColor: '#D4F51D',
+    gripAndStance: 'Hold dumbbell overhead with elbows tucked close beside your head',
+    recommendedWeightKg: 7.5,
+    defaultRepsPerSet: 12,
+    cues: [
+      'Keep upper arms vertical and elbows pointing forward rather than flaring wide.',
+      'Lower the weight behind your head until you feel a deep stretch along the back of your arms.',
+      'Extend cleanly back overhead and contract the triceps tightly at full lockout.',
+    ],
+    recommendedProteinTip: 'Lean protein (tuna, eggs, or whey) accelerates dense tricep recovery.',
+  },
+  wings: {
+    id: 'wings',
+    label: 'Wings',
+    exerciseName: 'Bent-Over Dumbbell Row',
+    targetMuscles: 'Latissimus Dorsi (Wings) & Rhomboids',
+    kcalMultiplier: 1.28,
+    accentColor: '#D4F51D',
+    gripAndStance: 'Hinge hips back 45° with flat spine, neutral palms facing each other',
+    recommendedWeightKg: 10,
+    defaultRepsPerSet: 12,
+    cues: [
+      'Maintain a flat back and chest proud while letting the dumbbells hang below your shoulders.',
+      'Drive your elbows back toward your hips—pull with your back, not your wrists.',
+      'Pause and pinch your shoulder blades together before lowering smoothly.',
+    ],
+    recommendedProteinTip: 'Heavy lat rows use large back muscles—aim for 30g+ complete protein afterward.',
+  },
+};
+
+export const DUMBBELL_ORDER: PushUpType[] = ['bicep', 'shoulder', 'tricep', 'wings'];
+
+export const DUMBBELL_WEIGHT_OPTIONS = [3, 5, 7.5, 10, 12.5, 15, 20] as const;
+
+export const DUMBBELL_DAILY_TARGET_SETS = 2;
+
+export function isDumbbellSet(set: Pick<WorkoutSet, 'notes'>): boolean {
+  return set.notes.trim().startsWith('[Dumbbell');
+}
+
+export function formatDumbbellNote(
+  exerciseName: string,
+  weightKg: number,
+  setIndex: number,
+  totalSets: number,
+  extraNotes = ''
+): string {
+  const prefix = `[Dumbbell · ${weightKg}kg · Set ${setIndex}/${totalSets}] ${exerciseName}`;
+  const trimmed = extraNotes.trim();
+  return (trimmed ? `${prefix} — ${trimmed}` : prefix).slice(0, BLUEPRINT_LIMITS.notesMaxLength);
+}
+
 export interface CalorieEquivalentItem {
   id: string;
   name: string;
@@ -173,6 +282,27 @@ export function calculatePushUpCalories(
   const isometricBonus = activeMinutes * 1.4 * weightFactor;
   const total = repCalories + isometricBonus;
   return Math.round(total * 10) / 10;
+}
+
+/**
+ * Computes estimated kcal burned for a dumbbell strength set factoring in dumbbell load,
+ * exercise metabolic multiplier, active duration, and user body weight.
+ */
+export function calculateDumbbellCalories(
+  reps: number,
+  muscleType: PushUpType,
+  durationMs: number,
+  dumbbellWeightKg = 7.5,
+  bodyWeightKg = 72
+): number {
+  if (reps <= 0 && durationMs <= 0) return 0;
+  const bodyFactor = Math.max(0.5, Math.min(2.5, bodyWeightKg / 72));
+  const loadFactor = 1 + Math.min(25, Math.max(1, dumbbellWeightKg)) * 0.055;
+  const multiplier = DUMBBELL_VARIATIONS[muscleType].kcalMultiplier;
+  const repCalories = reps * 0.44 * multiplier * loadFactor * bodyFactor;
+  const activeMinutes = Math.min(durationMs / 60000, Math.max(reps * 0.09, 0.3));
+  const tensionBonus = activeMinutes * 1.8 * bodyFactor;
+  return Math.round((repCalories + tensionBonus) * 10) / 10;
 }
 
 export function formatStopwatch(ms: number): string {

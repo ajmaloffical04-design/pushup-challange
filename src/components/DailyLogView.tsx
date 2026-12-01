@@ -1,18 +1,23 @@
 import React, { useMemo, useState } from 'react';
-import { Bell, BellRing, Plus, SlidersHorizontal, Trash2 } from 'lucide-react';
+import { Bell, BellRing, Dumbbell, Plus, SlidersHorizontal, Trash2 } from 'lucide-react';
 import {
   BLUEPRINT_LIMITS,
+  calculateDumbbellCalories,
+  DUMBBELL_VARIATIONS,
+  formatDumbbellNote,
   formatReminderTime12h,
   formatShortDate,
   formatStopwatch,
   getLocalDateKey,
   getPastDateKeys,
+  isDumbbellSet,
   PROTEIN_FOOD_PRESETS,
   ProteinLog,
   PUSH_UP_ORDER,
   PUSH_UP_VARIATIONS,
   PushUpType,
   UserProfile,
+  WorkoutMode,
   WorkoutSet,
 } from '../types';
 import { CalorieBurnEquivalents } from './CalorieBurnEquivalents';
@@ -27,6 +32,7 @@ interface DailyLogViewProps {
     durationMs: number;
     notes?: string;
     dateKey?: string;
+    caloriesBurnedOverride?: number;
   }) => Promise<WorkoutSet>;
   onDeleteWorkoutSet: (id: string) => Promise<void>;
   onAddProteinLog: (input: {
@@ -61,9 +67,11 @@ export const DailyLogView: React.FC<DailyLogViewProps> = ({
 
   // Quick manual set form state
   const [showAddSet, setShowAddSet] = useState(false);
+  const [manualMode, setManualMode] = useState<WorkoutMode>('pushup');
+  const [manualWeightKg, setManualWeightKg] = useState('7.5');
   const [manualType, setManualType] = useState<PushUpType>('shoulder');
-  const [manualReps, setManualReps] = useState('25');
-  const [manualSeconds, setManualSeconds] = useState('30');
+  const [manualReps, setManualReps] = useState('12');
+  const [manualSeconds, setManualSeconds] = useState('45');
   const [manualNotes, setManualNotes] = useState('');
 
   // Custom protein form state
@@ -104,13 +112,34 @@ export const DailyLogView: React.FC<DailyLogViewProps> = ({
     e.preventDefault();
     const repsVal = Math.max(1, Number(manualReps) || 0);
     const durationVal = Math.max(0, (Number(manualSeconds) || 0) * 1000);
-    await onAddWorkoutSet({
-      pushUpType: manualType,
-      reps: repsVal,
-      durationMs: durationVal,
-      notes: manualNotes,
-      dateKey: selectedDate,
-    });
+    if (manualMode === 'dumbbell') {
+      const weightVal = Math.max(1, Math.min(50, Number(manualWeightKg) || 7.5));
+      const dbMeta = DUMBBELL_VARIATIONS[manualType];
+      const existingDbCount = daySets.filter(isDumbbellSet).length;
+      const caloriesOverride = calculateDumbbellCalories(
+        repsVal,
+        manualType,
+        durationVal,
+        weightVal,
+        profile.bodyWeightKg
+      );
+      await onAddWorkoutSet({
+        pushUpType: manualType,
+        reps: repsVal,
+        durationMs: durationVal,
+        notes: formatDumbbellNote(dbMeta.exerciseName, weightVal, Math.min(existingDbCount + 1, 2), 2, manualNotes),
+        dateKey: selectedDate,
+        caloriesBurnedOverride: caloriesOverride,
+      });
+    } else {
+      await onAddWorkoutSet({
+        pushUpType: manualType,
+        reps: repsVal,
+        durationMs: durationVal,
+        notes: manualNotes,
+        dateKey: selectedDate,
+      });
+    }
     setManualNotes('');
     setShowAddSet(false);
   };
@@ -341,10 +370,10 @@ export const DailyLogView: React.FC<DailyLogViewProps> = ({
             <div className="flex items-center justify-between gap-3 mb-4">
               <div>
                 <h2 className="font-sf-display text-lg font-bold text-[#0A0A0C] dark:text-white">
-                  Completed Push-Up Sets
+                  Completed Workout Sets
                 </h2>
                 <p className="text-xs text-[#6E6E73] dark:text-[#9898A0]">
-                  {daySets.length} {daySets.length === 1 ? 'set' : 'sets'} logged on {dateInfo.weekday}
+                  {daySets.length} {daySets.length === 1 ? 'set' : 'sets'} (Push-Ups & Dumbbells) on {dateInfo.weekday}
                 </p>
               </div>
               <button
@@ -362,19 +391,56 @@ export const DailyLogView: React.FC<DailyLogViewProps> = ({
                 onSubmit={handleManualSetSubmit}
                 className="mb-4 p-4 rounded-2xl bg-[#F5F5F7] dark:bg-[#1F1F25] space-y-3"
               >
-                <div className="grid grid-cols-3 gap-2.5">
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setManualMode('pushup')}
+                    className={`py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                      manualMode === 'pushup'
+                        ? 'bg-[#0A0A0C] text-white dark:bg-white dark:text-[#0A0A0C]'
+                        : 'bg-white dark:bg-[#2A2A32] text-[#6E6E73] dark:text-[#A1A1AA]'
+                    }`}
+                  >
+                    Push-Up Set
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setManualMode('dumbbell')}
+                    className={`py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                      manualMode === 'dumbbell'
+                        ? 'bg-[#141519] text-[#D4F51D] dark:bg-[#D4F51D] dark:text-[#0B0C0E]'
+                        : 'bg-white dark:bg-[#2A2A32] text-[#6E6E73] dark:text-[#A1A1AA]'
+                    }`}
+                  >
+                    Dumbbell Set
+                  </button>
+                </div>
+
+                <div className={`grid ${manualMode === 'dumbbell' ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'} gap-2.5`}>
                   <select
                     value={manualType}
                     onChange={(e) => setManualType(e.target.value as PushUpType)}
-                    aria-label="Push-up type"
+                    aria-label="Muscle target"
                     className="px-3 py-2 rounded-xl bg-white dark:bg-[#2A2A32] text-xs font-medium text-[#0A0A0C] dark:text-white"
                   >
                     {PUSH_UP_ORDER.map((k) => (
                       <option key={k} value={k}>
-                        {PUSH_UP_VARIATIONS[k].label}
+                        {manualMode === 'dumbbell' ? DUMBBELL_VARIATIONS[k].label : PUSH_UP_VARIATIONS[k].label}
                       </option>
                     ))}
                   </select>
+                  {manualMode === 'dumbbell' && (
+                    <input
+                      type="number"
+                      step="0.5"
+                      min={1}
+                      max={50}
+                      value={manualWeightKg}
+                      onChange={(e) => setManualWeightKg(e.target.value)}
+                      placeholder="Weight (kg)"
+                      className="px-3 py-2 rounded-xl bg-white dark:bg-[#2A2A32] text-xs font-medium tabular-nums text-[#0A0A0C] dark:text-white"
+                    />
+                  )}
                   <input
                     type="number"
                     min={1}
@@ -425,17 +491,25 @@ export const DailyLogView: React.FC<DailyLogViewProps> = ({
             ) : (
               <div className="divide-y divide-black/[0.06] dark:divide-white/[0.07]">
                 {daySets.map((set) => {
+                  const isDb = isDumbbellSet(set);
                   const meta = PUSH_UP_VARIATIONS[set.pushUpType] || PUSH_UP_VARIATIONS.shoulder;
+                  const dbMeta = DUMBBELL_VARIATIONS[set.pushUpType] || DUMBBELL_VARIATIONS.bicep;
                   const cokePct = Math.round((set.caloriesBurned / 200) * 100);
                   return (
                     <div key={set.id} className="py-3.5 flex items-center justify-between gap-3">
                       <div className="min-w-0">
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 flex-wrap">
                           <span className="font-sf-display text-base font-bold tabular-nums text-[#0A0A0C] dark:text-white">
                             {set.reps} reps
                           </span>
+                          {isDb && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#141519] text-[#D4F51D] text-[10px] font-semibold">
+                              <Dumbbell className="w-2.5 h-2.5" />
+                              Dumbbell
+                            </span>
+                          )}
                           <span className="text-xs text-[#6E6E73] dark:text-[#9898A0]">
-                            · {meta.label} ({meta.variationName})
+                            · {isDb ? `${dbMeta.label} (${dbMeta.exerciseName})` : `${meta.label} (${meta.variationName})`}
                           </span>
                         </div>
                         <p className="text-xs text-[#6E6E73] dark:text-[#9898A0] mt-0.5 tabular-nums">

@@ -513,6 +513,7 @@ export function usePushrData() {
       durationMs: number;
       notes?: string;
       dateKey?: string;
+      caloriesBurnedOverride?: number;
     }): Promise<WorkoutSet> => {
       const dateKey =
         input.dateKey && BLUEPRINT_LIMITS.dateKeyPattern.test(input.dateKey)
@@ -520,10 +521,11 @@ export function usePushrData() {
           : getLocalDateKey();
       const reps = Math.max(1, Math.min(BLUEPRINT_LIMITS.maxReps, Math.round(input.reps)));
       const durationMs = Math.max(0, Math.min(BLUEPRINT_LIMITS.maxDurationMs, Math.round(input.durationMs)));
-      const caloriesBurned = Math.min(
-        BLUEPRINT_LIMITS.maxCaloriesBurned,
-        calculatePushUpCalories(reps, input.pushUpType, durationMs, activeProfile.bodyWeightKg)
-      );
+      const computedCalories =
+        typeof input.caloriesBurnedOverride === 'number' && Number.isFinite(input.caloriesBurnedOverride)
+          ? Math.max(0, Math.round(input.caloriesBurnedOverride * 10) / 10)
+          : calculatePushUpCalories(reps, input.pushUpType, durationMs, activeProfile.bodyWeightKg);
+      const caloriesBurned = Math.min(BLUEPRINT_LIMITS.maxCaloriesBurned, computedCalories);
       const notes = (input.notes || '').trim().slice(0, BLUEPRINT_LIMITS.notesMaxLength);
       const existingTodayCount = workoutSets.filter((s) => s.dateKey === dateKey).length;
       const setNumber = Math.min(100, existingTodayCount + 1);

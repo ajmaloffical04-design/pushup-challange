@@ -20,6 +20,11 @@ interface SetCompleteModalProps {
   todayTotalCaloriesAfterSet: number;
   targetReps: number; // 0 = free mode
   reason: 'rep_target' | 'timer_end' | 'manual_stop';
+  exerciseMode?: 'pushup' | 'dumbbell';
+  exerciseName?: string;
+  dumbbellWeightKg?: number;
+  planSetLabel?: string; // e.g. "Set 1 of 2"
+  proteinTipOverride?: string;
   onSaveAndClose: (options: {
     notes: string;
     selectedProteinFoods: Array<{
@@ -42,6 +47,11 @@ export const SetCompleteModal: React.FC<SetCompleteModalProps> = ({
   todayTotalCaloriesAfterSet,
   targetReps,
   reason,
+  exerciseMode = 'pushup',
+  exerciseName,
+  dumbbellWeightKg,
+  planSetLabel,
+  proteinTipOverride,
   onSaveAndClose,
   onDiscard,
 }) => {
@@ -57,6 +67,9 @@ export const SetCompleteModal: React.FC<SetCompleteModalProps> = ({
   if (!isOpen) return null;
 
   const meta = PUSH_UP_VARIATIONS[pushUpType];
+  const isDumbbell = exerciseMode === 'dumbbell';
+  const displayExerciseName = exerciseName || meta.variationName;
+  const displaySetBadge = planSetLabel || `Set ${setNumber}`;
 
   const togglePreset = (id: string) => {
     setSelectedPresetIds((prev) =>
@@ -119,19 +132,22 @@ export const SetCompleteModal: React.FC<SetCompleteModalProps> = ({
             <div>
               <p className="text-xs font-medium text-[#6E6E73] dark:text-[#9898A0]">
                 {reason === 'rep_target'
-                  ? `Set ${setNumber} Target Reached`
+                  ? `${displaySetBadge} Target Reached`
                   : reason === 'timer_end'
                     ? 'Timer Ended'
                     : 'Set Complete'}{' '}
-                · Set {setNumber} · {meta.label} ({meta.variationName})
+                · {displaySetBadge} · {meta.label} ({displayExerciseName}
+                {isDumbbell && dumbbellWeightKg ? ` · ${dumbbellWeightKg} kg` : ''})
               </p>
               <h2
                 id="set-complete-title"
                 className="font-sf-display text-2xl font-bold tracking-tight text-[#0A0A0C] dark:text-white mt-0.5"
               >
                 {targetReps > 0 && reason === 'rep_target'
-                  ? `Set ${setNumber} Complete (${reps}/${targetReps})`
-                  : `${reps} Push-Ups Logged`}
+                  ? `${displaySetBadge} Complete (${reps}/${targetReps})`
+                  : isDumbbell
+                    ? `${reps} Dumbbell Reps Logged`
+                    : `${reps} Push-Ups Logged`}
               </h2>
             </div>
             <button
@@ -172,11 +188,11 @@ export const SetCompleteModal: React.FC<SetCompleteModalProps> = ({
             setKcal={setCalories}
           />
 
-          {/* Post-Push-Up Protein Food Selector */}
+          {/* Post-Workout Protein Food Selector */}
           <div className="rounded-3xl bg-white dark:bg-[#17171B] border border-black/[0.06] dark:border-white/[0.08] p-5">
             <div className="flex items-center justify-between gap-2 mb-1">
               <h3 className="font-sf-display text-base font-semibold text-[#0A0A0C] dark:text-white">
-                Protein Food Taken After Push-Ups
+                {isDumbbell ? 'Protein Food Taken After Dumbbells' : 'Protein Food Taken After Push-Ups'}
               </h3>
               {totalSelectedProtein > 0 && (
                 <span className="text-xs font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
@@ -185,7 +201,7 @@ export const SetCompleteModal: React.FC<SetCompleteModalProps> = ({
               )}
             </div>
             <p className="text-xs text-[#6E6E73] dark:text-[#9898A0] mb-3.5">
-              {meta.recommendedProteinTip}
+              {proteinTipOverride || meta.recommendedProteinTip}
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -304,8 +320,12 @@ export const SetCompleteModal: React.FC<SetCompleteModalProps> = ({
               {saving
                 ? 'Saving...'
                 : totalSelectedProtein > 0
-                  ? `Save Set ${setNumber} & Log ${totalSelectedProtein}g Protein`
-                  : `Save & Ready for Set ${setNumber + 1}`}
+                  ? `Save ${displaySetBadge} & Log ${totalSelectedProtein}g Protein`
+                  : isDumbbell && planSetLabel === 'Set 1 of 2'
+                    ? 'Save Set 1 & Start Set 2'
+                    : isDumbbell && planSetLabel === 'Set 2 of 2'
+                      ? 'Save Set 2 & Complete Daily Goal'
+                      : `Save & Ready for Set ${setNumber + 1}`}
             </button>
           </div>
         </div>
